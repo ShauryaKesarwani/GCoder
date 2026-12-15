@@ -1,0 +1,136 @@
+package tools
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"unicode/utf8"
+
+	"gcoder/internal/provider/deepseek"
+)
+
+// Every native file operation goes through the same workspace root.
+type Registry struct {
+	Root *os.Root
+}
+
+// Run dispatches one model request. Only explicitly listed tools can execute.
+func (tools Registry) Run(function deepseek.Function) (string, error) {
+	switch function.Name {
+	case "read":
+		return tools.read(function.Arguments)
+	case "write":
+		return tools.write(function.Arguments)
+	case "edit":
+		return tools.edit(function.Arguments)
+	default:
+		return "", fmt.Errorf("unknown tool %q", function.Name)
+	}
+}
+
+// Tool arguments arrive as a JSON string, even though the HTTP response
+// itself has already been decoded. Reject unexpected fields before any I/O.
+func decodeArguments(arguments string, destination any) error {
+	decoder := json.NewDecoder(strings.NewReader(arguments))
+	decoder.DisallowUnknownFields()
+	if !json.Valid([]byte(arguments)) || decoder.Decode(destination) != nil {
+		return errors.New("invalid tool arguments")
+	}
+	return nil
+}
+
+func (tools Registry) read(arguments string) (string, error) {
+	var args struct {
+		Path          string
+		Offset, Limit int
+	}
+	args.Offset, args.Limit = 1, 200
+	if err := decodeArguments(arguments, &args); err != nil {
+		return "", err
+	}
+	if args.Offset < 1 || args.Limit < 1 {
+		return "", errors.New("offset and limit must be positive")
+	}
+	text, err := load(tools.Root, args.Path)
+	if err != nil {
+		return "", err
+	}
+	var output strings.Builder
+	lineNumber := 0
+	for line := range strings.SplitAfterSeq(text, "\n") {
+		lineNumber++
+		if lineNumber < args.Offset {
+			continue
+		}
+		if lineNumber-args.Offset >= args.Limit || output.Len() >= outputLimit {
+			fmt.Fprintf(&output, "\n[more at offset %d]", lineNumber)
+			break
+		}
+		output.WriteString(line)
+	}
+	if args.Offset > lineNumber {
+		return "", errors.New("offset past end of file")
+	}
+	return output.String(), nil
+}
+
+func (tools Registry) write(arguments string) (string, error) {
+	var args struct {
+		Path    string
+		Content *string // Missing content must not accidentally empty a file.
+	}
+	if err := decodeArguments(arguments, &args); err != nil {
+		return "", err
+	}
+	if args.Content == nil {
+		return "", errors.New("write requires path and content")
+	}
+	if err := save(tools.Root, args.Path, *args.Content); err != nil {
+		return "", err
+	}
+	return "written", nil
+}
+
+func (tools Registry) edit(arguments string) (string, error) {
+	var args struct {
+		Path, OldText string
+		NewText       *string
+	}
+	if err := decodeArguments(arguments, &args); err != nil {
+		return "", err
+	}
+	if args.OldText == "" || args.NewText == nil {
+		return "", errors.New("edit requires path, nonempty oldText and newText")
+	}
+	text, err := load(tools.Root, args.Path)
+	if err != nil {
+		return "", err
+	}
+	// Search from the next byte so overlapping matches also count.
+	first := strings.Index(text, args.OldText)
+	if first < 0 || strings.Contains(text[first+1:], args.OldText) {
+		return "", errors.New("oldText must match exactly once")
+	}
+	updated := strings.Replace(text, args.OldText, *args.NewText, 1)
+	if err := save(tools.Root, args.Path, updated); err != nil {
+		return "", err
+	}
+	return "edited", nil
+}
+
+const outputLimit = 16 << 10
+
+// Bound caps tool results before they enter history, without cutting a rune.
+func Bound(text string) string {
+	const marker = "\n[truncated]"
+	if len(text) <= outputLimit {
+		return text
+	}
+	end := outputLimit - len(marker)
+	for !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + marker
+}
