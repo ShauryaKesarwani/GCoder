@@ -21,6 +21,8 @@ type summary struct {
 }
 
 func (run *Run) Finish(reason error) error {
+	// Both one-shot and interactive sessions finish here, including on errors.
+	run.Tools.Jobs.StopAll()
 	run.stats.ElapsedMS = time.Since(run.started).Milliseconds()
 	run.stats.Termination = "model completed; not independently verified"
 	if run.stats.Turns == 0 {

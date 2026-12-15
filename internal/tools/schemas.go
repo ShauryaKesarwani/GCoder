@@ -33,15 +33,22 @@ func (tools Registry) Schemas() []deepseek.Tool {
 		}`),
 	}
 	if tools.Shell.Path != "" {
-		description := fmt.Sprintf("Run one foreground command with %s in the workspace. Timeout in seconds, default and maximum %d. Commands may require approval. Use native tools for files.", tools.Shell.Name, tools.Timeout/time.Second)
+		description := fmt.Sprintf(`Use %s in the workspace. Commands may require approval.
+run (default): wait for command to finish. start: launch a server without & and return a process_id.
+Both require command. Choose a positive timeout in seconds (default and maximum %d).
+Set a shorter timeout when appropriate. If a command needs more than this limit, ask the user to increase --command-timeout or COMMAND_TIMEOUT for a new session; do not bypass the limit.
+Only start accepts timeout 0 for services needed until stopped or session exit.
+status: inspect state and output. stop: terminate the job. Both take only operation and process_id.
+Use native tools for files.`, tools.Shell.Name, tools.Timeout/time.Second)
 		schemas = append(schemas, tool("bash", description, `{
 			"type":"object",
 			"properties":{
 				"command":{"type":"string"},
-				"timeout":{"type":"integer","minimum":1},
-				"operation":{"type":"string","enum":["run"]}
+				"timeout":{"type":"integer","minimum":0},
+				"operation":{"type":"string","enum":["run","start","status","stop"]},
+				"process_id":{"type":"string","description":"Session job ID returned by start, e.g. job-1"}
 			},
-			"required":["command"],"additionalProperties":false
+			"additionalProperties":false
 		}`))
 	}
 	return schemas

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"gcoder/internal/agent"
 	"gcoder/internal/config"
@@ -19,8 +20,8 @@ import (
 )
 
 func main() {
-	// Ctrl+C cancels the current HTTP request as well as the input prompt.
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	// Let session cleanup run on Ctrl+C, terminal hangup or termination.
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGPIPE)
 	err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	cancel()
 	if errors.Is(err, context.Canceled) {
@@ -67,7 +68,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 	} else if shell.Name == "PowerShell" {
 		fmt.Fprintln(progress, "Git Bash unavailable; the bash tool will run PowerShell commands.")
 	} else {
-		fmt.Fprintln(progress, "shell:", shell.Name, "(foreground)")
+		fmt.Fprintln(progress, "shell:", shell.Name, "(foreground and background)")
 	}
 	conversation := agent.Run{
 		Model:    settings.Model,

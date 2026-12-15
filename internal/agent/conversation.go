@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gcoder/internal/metrics"
+	"gcoder/internal/process"
 	"gcoder/internal/provider/deepseek"
 	"gcoder/internal/session"
 	"gcoder/internal/tools"
@@ -47,6 +48,8 @@ func (run *Run) Start() error {
 	if err != nil {
 		return err
 	}
+	// Background processes belong to the conversation, not an individual turn.
+	run.Tools.Jobs = &process.Jobs{}
 	request.Tools = run.Tools.Schemas()
 	request.Messages = []deepseek.Message{systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)}
 	run.request = request

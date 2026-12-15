@@ -4,7 +4,35 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestCommandTimeout(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("MODEL_NAME", "deepseek-flash")
+	t.Setenv("THINKING", "auto")
+	t.Setenv("STATE_DIR", t.TempDir())
+	t.Setenv("COMMAND_TIMEOUT", "")
+	if err := os.Unsetenv("COMMAND_TIMEOUT"); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"run", "--base-url", "http://127.0.0.1:8080", "--prompt", "task"}
+	cfg, err := Parse(args, nil)
+	if err != nil || cfg.CommandTimeout != 10*time.Minute {
+		t.Fatalf("default timeout: %v, %v", cfg.CommandTimeout, err)
+	}
+	t.Setenv("COMMAND_TIMEOUT", "5m")
+	cfg, err = Parse(args, nil)
+	if err != nil || cfg.CommandTimeout != 5*time.Minute {
+		t.Fatalf("environment timeout: %v, %v", cfg.CommandTimeout, err)
+	}
+	cfg, err = Parse(append(args, "--command-timeout", "30s"), nil)
+	if err != nil || cfg.CommandTimeout != 30*time.Second {
+		t.Fatalf("flag timeout: %v, %v", cfg.CommandTimeout, err)
+	}
+}
 
 func TestDefaultWorkspace(t *testing.T) {
 	t.Chdir(t.TempDir())

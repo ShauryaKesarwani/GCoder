@@ -18,6 +18,7 @@ import (
 type Registry struct {
 	Root            *os.Root
 	Shell           process.Shell
+	Jobs            *process.Jobs
 	Timeout         time.Duration
 	AllowedCommands []string
 	Confirm         func(context.Context, string) (bool, error)

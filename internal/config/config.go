@@ -73,7 +73,7 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	flags.BoolVar(&settings.Paid, "allow-paid", false, "authorize live HTTPS requests for a one-shot task")
 	flags.StringVar(&settings.Effort, "thinking", get("THINKING", "auto"), "auto, none, low, high, max")
 	turns := flags.String("max-turns", get("MAX_TURNS", "80"), "model call limit")
-	timeout := flags.String("command-timeout", get("COMMAND_TIMEOUT", "10m"), "maximum duration per shell command, e.g. 90s or 10m")
+	timeout := flags.String("command-timeout", get("COMMAND_TIMEOUT", "10m"), "default and maximum timed command duration; background start may request session lifetime")
 	flags.Func("allow-command", "preapprove one exact shell command (repeatable)", func(command string) error {
 		settings.AllowedCommands = append(settings.AllowedCommands, command)
 		return nil
