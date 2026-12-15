@@ -1,14 +1,36 @@
 # Search selection and implementation status
 
-Decision: use **DeepSeek native web search first**. Keep **Firecrawl** as an
-optional third-party fallback only if native search causes problems. Do not
-switch providers silently or assume a third-party service is always free.
+`SEARCH_PROVIDER=firecrawl|deepseek|off` selects one backend at startup.
+See the [README](../../README.md#switching-web-providers) for credentials.
+Both adapters implement `Search` and `Fetch` in `internal/search` and return
+`{title, url, text}` records. Model-visible schemas stay identical across providers.
 
-`.env.example` labels `SEARCH_PROVIDER=deepseek`, the alternative `firecrawl`,
-and its optional `FIRECRAWL_API_KEY`. These are configuration intentions:
-**the base harness does not consume SEARCH_PROVIDER or expose search yet**.
-The Firecrawl key is already included in configuration redactions, but that
-does not mean a Firecrawl client exists.
+| Operation | Provider request | Response mapping |
+| --- | --- | --- |
+| `web_search` | [Firecrawl POST /v2/search](https://docs.firecrawl.dev/api-reference/endpoint/search): `query`, `limit`, `sources:["web"]` | `data.web[]`: title, url, description |
+| `web_fetch` | [Firecrawl POST /v2/scrape](https://docs.firecrawl.dev/api-reference/endpoint/scrape): `url`, Markdown, main content, PDF maxPages 1 | `data.metadata.title`, requested URL, `data.markdown` |
+| `web_search` | [DeepSeek POST /v1/tools/search](https://api-docs.deepseek.com/guides/search/): `query`, `count`, `need_content:false` | `results[]`: title, url, summary or snippet |
+| `web_fetch` | DeepSeek POST `/v1/tools/fetch`: `url` | title, requested URL, content |
+
+Both use Bearer authentication. No credentials go into tool definitions.
+GCoder checks [Firecrawl credits](https://docs.firecrawl.dev/api-reference/endpoint/credit-usage)
+before each operation; this is a balance check, not an account-level spending lock.
+DeepSeek reserves $0.00075 before each call, settles empty search results at zero
+and conservatively keeps the full charge on ambiguous failures.
+
+## FreeInference live check — 2026-12-15
+
+Harvard's [model catalog](https://doc.freeinference.org/models) lists tool
+calling for `deepseek-v4-flash`. The earlier `read` function call succeeded.
+However, a live `POST /v1/chat/completions` with just
+`{"type":"deepseek_web_search"}` in `tools` returned HTTP 400:
+`tools[0].function` is required. No search ran. This is a result for this
+gateway and route, not the direct DeepSeek API.
+
+Live FreeInference + Firecrawl: one model response requested both tools,
+the next cited loco.rs. Search and fetch consumed three Firecrawl credits
+combined. The follow-up preserved the tool schemas and initial messages.
+Official standalone DeepSeek endpoints have not been live-tested.
 
 ## Official protocol checked 2026-12-15
 
@@ -21,7 +43,8 @@ does not mean a Firecrawl client exists.
   page `signature` fields; do not fabricate local tool results for these calls.
 - [Chatbot parameters](https://api-docs.deepseek.com/guides/build_a_chatbot/#ignored-parameters):
   `max_tokens` limits **each inference step**, not the total output of the
-  multi-step request.
+  multi-step request. The web tools guide says "up to about 20 tool calls"
+  for deep thinking search, not a guaranteed billing ceiling.
 - [Pricing](https://api-docs.deepseek.com/quick_start/pricing/):
   native server-side search/fetch operations currently have no separate call
   charge; model token usage is still billed over all internal inference steps.
@@ -30,7 +53,7 @@ does not mean a Firecrawl client exists.
   currently $0.75 per 1,000 successful requests each. They are not the free
   server-side tools and must not be substituted without accounting/authorization.
 
-## Why it is not enabled yet
+## Why native multi-step Chat Completions search stays disabled
 
 `internal/metrics/ledger.go` reserves one full context plus one output cap.
 `internal/agent/model_call.go` also assumes the response's output fits one output cap.
@@ -50,7 +73,3 @@ Before enabling it:
    bodies with usage; never blindly retry uncertain billed requests.
 4. Add fake-server coverage for serialization, replay, accounting and errors.
 5. Only then perform an explicitly authorized live smoke test.
-
-For Firecrawl, first verify the current free-credit allowance, credit costs and
-overage behavior for the user's account. Selecting the fallback must never
-silently authorize paid usage. Its client and tools are not implemented here.

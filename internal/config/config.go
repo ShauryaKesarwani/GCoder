@@ -30,12 +30,14 @@ type Config struct {
 	CommandTimeout  time.Duration
 	AllowedCommands []string
 
-	URL        string
-	Key        string
-	Model      string
-	Effort     string
-	MaxTurns   int
-	Redactions []string
+	URL            string
+	Key            string
+	Model          string
+	Effort         string
+	MaxTurns       int
+	Redactions     []string
+	SearchProvider string
+	SearchKey      string
 
 	Paid         bool
 	FlashPricing bool
@@ -106,9 +108,31 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	}
 	key := get("MODEL_API_KEY", "")
 	legacyKey := get("DEEPSEEK_API_KEY", "")
-	settings.Redactions = []string{key, legacyKey, get("FIRECRAWL_API_KEY", "")}
+	firecrawl, searchKey := get("FIRECRAWL_API_KEY", ""), get("DEEPSEEK_SEARCH_API_KEY", "")
+	settings.Redactions = []string{key, legacyKey, firecrawl, searchKey}
 	if err := settings.configureEndpoint(base, key, legacyKey); err != nil {
 		return settings, err
+	}
+	// A loopback model must never be able to trigger a live search.
+	if settings.Paid {
+		settings.SearchProvider = strings.ToLower(get("SEARCH_PROVIDER", "off"))
+		switch settings.SearchProvider {
+		case "", "off":
+			settings.SearchProvider = ""
+		case "firecrawl":
+			settings.SearchKey = firecrawl
+		case "deepseek":
+			settings.SearchKey = searchKey
+			// Only reuse a model key already destined for the official API.
+			if searchKey == "" && (settings.URL == endpoint || settings.URL == endpoint+"/v1") {
+				settings.SearchKey = settings.Key
+			}
+		default:
+			return settings, errors.New("SEARCH_PROVIDER must be off, firecrawl or deepseek")
+		}
+		if settings.SearchProvider != "" && strings.TrimSpace(settings.SearchKey) == "" {
+			return settings, fmt.Errorf("missing search key for %s: set FIRECRAWL_API_KEY or DEEPSEEK_SEARCH_API_KEY for the selected provider", settings.SearchProvider)
+		}
 	}
 	if !settings.Interactive && settings.Prompt == "" {
 		settings.Prompt, err = readPrompt(*file, input)
@@ -215,7 +239,7 @@ func (settings *Config) prepareDirectories() error {
 		return err
 	}
 	settings.LedgerDir = settings.State
-	if settings.Paid && settings.FlashPricing {
+	if settings.Paid && (settings.FlashPricing || settings.SearchProvider == "deepseek") {
 		// Changing the log directory must not reset the cumulative paid budget.
 		settings.LedgerDir, err = privateDir(settings.Workspace, defaultState)
 	}

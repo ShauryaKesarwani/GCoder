@@ -15,6 +15,7 @@ import (
 	"gcoder/internal/metrics"
 	"gcoder/internal/process"
 	"gcoder/internal/provider/deepseek"
+	"gcoder/internal/search"
 	"gcoder/internal/session"
 	"gcoder/internal/tools"
 )
@@ -45,13 +46,14 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 	}
 	defer root.Close()
 	var ledger *metrics.Ledger
-	if settings.FlashPricing {
+	if settings.FlashPricing || settings.SearchProvider == "deepseek" {
 		ledger, err = metrics.Open(settings.LedgerDir, settings.Budget)
 		if err != nil {
 			return err
 		}
 		defer func() { err = errors.Join(err, ledger.Close()) }()
-	} else {
+	}
+	if !settings.FlashPricing {
 		fmt.Fprintln(progress, "Custom endpoint/model: cost unknown; Flash budget limit inactive.")
 	}
 	log, err := session.New(settings.State, settings.Redactions...)
@@ -81,9 +83,19 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 			Clean:           log.Clean,
 			Live:            func(text string) { fmt.Fprint(progress, text) },
 		},
-		Budget:   ledger,
 		Log:      log,
 		Progress: progress,
+	}
+	if settings.FlashPricing {
+		conversation.Budget = ledger
+	}
+	if settings.SearchProvider != "" {
+		provider, err := search.New(settings.SearchProvider, settings.SearchKey)
+		if err != nil {
+			return err
+		}
+		conversation.Tools.Web = &tools.Web{Provider: provider, Name: settings.SearchProvider, Budget: ledger, Log: log}
+		fmt.Fprintln(progress, "web:", settings.SearchProvider)
 	}
 	if settings.Interactive {
 		fmt.Fprintln(progress, "workspace:", settings.Workspace)

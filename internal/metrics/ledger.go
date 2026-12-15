@@ -71,6 +71,14 @@ func (l *Ledger) Reserve(maxTokens int) (int64, error) {
 		return 0, errors.New("invalid or unsettled reservation")
 	}
 	cost := int64(Context*MissPrice) + int64(maxTokens)*OutputPrice
+	return l.ReserveCost(cost)
+}
+
+// ReserveCost also covers fixed-price requests such as standalone search.
+func (l *Ledger) ReserveCost(cost int64) (int64, error) {
+	if l.pending != 0 || cost <= 0 || cost > l.limit {
+		return 0, errors.New("invalid or unsettled reservation")
+	}
 	if l.spent+cost > l.limit*96/100 {
 		return 0, errors.New("budget ceiling: cannot reserve next request")
 	}

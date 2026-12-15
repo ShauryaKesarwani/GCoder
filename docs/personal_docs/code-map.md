@@ -26,8 +26,7 @@ file contains tests, not code executed by the normal CLI.
   references. It is not the system prompt sent to DeepSeek.
 - `README.md`: building, running, mock tests, experimental SDK comparison and
   current runtime defaults.
-- `.env.example`: safe example settings; search options are explicitly marked
-  as planned, not working switches.
+- `.env.example`: safe example settings, including the independent `SEARCH_PROVIDER` switch.
 - `.env` (local, ignored): credentials/defaults read from the launch directory.
   Do not put it in model context or share it.
 - `.gitignore`: excludes local credentials, generated binaries and log paths.
@@ -86,7 +85,11 @@ file contains tests, not code executed by the normal CLI.
 
 ## Tools and filesystem safety
 
-- `internal/tools/schemas.go`: stable list of `read`, `write`, `edit` and, when available, `bash` descriptions.
+- `internal/tools/schemas.go`: stable list of file, shell and optional web tools.
+- `internal/tools/web.go`: validates queries and URLs, caps calls, accounts for
+  DeepSeek charges and returns bounded results.
+- `internal/search/client.go`: provider interface, normalized result and HTTP handling.
+  `firecrawl.go` and `deepseek.go` translate the same Search and Fetch operations.
 - `internal/tools/dispatch.go`: turns the requested function name and JSON
   arguments into a Go function call and bounds the output.
 - `internal/tools/files.go`: rooted file access, protected path checks, symlink
@@ -126,7 +129,7 @@ a process. The difference is when the caller gets control back.
   `internal/agent/summary.go` calls `StopAll` on exit, including failures.
 
 Native file tools are rooted. Shell commands are not sandboxed. Native
-grep/find/ls, todo and web search are pending.
+grep/find/ls and todo are pending.
 
 ## Budget, metrics and logs
 

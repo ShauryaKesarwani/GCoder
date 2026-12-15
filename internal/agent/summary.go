@@ -16,6 +16,9 @@ type summary struct {
 	Calls, Turns, ToolSuccess, ToolFailure int
 	ElapsedMS                              int64
 	CostNanoUSD                            *int64
+	WebProvider                            string `json:",omitempty"`
+	WebCalls                               int    `json:",omitempty"`
+	WebCostNanoUSD                         *int64 `json:",omitempty"`
 	ContextEstimate, ContextLimit          int
 	Termination                            string
 }
@@ -23,6 +26,15 @@ type summary struct {
 func (run *Run) Finish(reason error) error {
 	// Both one-shot and interactive sessions finish here, including on errors.
 	run.Tools.Jobs.StopAll()
+	if web := run.Tools.Web; web != nil {
+		run.stats.WebProvider, run.stats.WebCalls = web.Name, web.Calls
+		if web.Name == "deepseek" {
+			run.stats.WebCostNanoUSD = &web.CostNanoUSD
+			if run.stats.CostNanoUSD != nil {
+				*run.stats.CostNanoUSD += web.CostNanoUSD
+			}
+		}
+	}
 	run.stats.ElapsedMS = time.Since(run.started).Milliseconds()
 	run.stats.Termination = "model completed; not independently verified"
 	if run.stats.Turns == 0 {

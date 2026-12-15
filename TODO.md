@@ -2,8 +2,8 @@
 
 `[x]` verified · `[~]` in progress · `[ ]` pending. Deadline: **22 Dec 2026, EOD IST**.
 
-**Next:** resolve stage 5's web search cost bound. Prepare stage 6's task and
-verifier in parallel. Stages 10–11 do not block the Linux submission.
+**Next:** prepare stage 6's task and verifier. Verify official DeepSeek search
+when authorized. Stages 10–11 do not block the Linux submission.
 See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md).
 
 ## Stage 1 — Provider, agent loop and accounting
@@ -43,10 +43,11 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 ## Stage 5 — Required web search and safe billing
 
 - [x] Document the [DeepSeek protocol and cost blocker](docs/personal_docs/search.md). Native `max_tokens` applies per inference step, not per whole request.
-- [ ] Establish a documented, enforceable total cost bound before paid native search. If unavailable, keep it disabled and agree on an authorized, bounded search alternative. No silent provider switch.
-- [ ] Implement the selected search provider and configuration. For native search/read URL, preserve server tool calls, signatures and citations; never fabricate local results.
-- [ ] Account for all billed steps, cache counters, search charges and error responses containing usage. Retain uncertain reservations and avoid automatic retries.
-- [ ] Test search and follow-up replay, unchanged prompt prefix, failures and budget stops with a fake provider. Treat retrieved text as untrusted data.
+- [x] Live FreeInference check: `deepseek-v4-flash` supports ordinary function calls but rejected `deepseek_web_search` with HTTP 400 (missing `function`).
+- [x] Implement `web_search` and `web_fetch` with explicit Firecrawl / standalone DeepSeek / off selection. No automatic fallback or native multi-step requests.
+- [x] Check Firecrawl credit availability and reserve standalone DeepSeek charges in the persistent ledger. Test input rejection, key isolation, switching and budget refusal.
+- [x] Verify live FreeInference + Firecrawl search and fetch, citations, stable prefix and sanitized logs. Three Firecrawl credits used.
+- [ ] Verify direct DeepSeek Search/Fetch with authorized credentials and reconcile actual charges.
 
 ## Stage 6 — Benchmark preparation and offline rehearsal
 
@@ -87,7 +88,15 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 ## Stage 11 — After the benchmark
 
-- [ ] Rich terminal UI and on-demand local skills. Consider session resume and context compaction only after measuring cache impact.
+- [ ] Options tool: let the harness present choices and collect the user's decision.
+- [ ] At new-session/project setup, ask whether the harness should make decisions on the user's behalf or keep the user involved. Honor that preference without bypassing permissions or budget limits.
+- [ ] Conservative persistent user memory, inspired by Hermes: retain useful preferences across sessions through small, evidence-backed updates, not aggressive inferences or sudden changes. Let the user inspect, correct and forget stored preferences; never store secrets.
+- [ ] Harness-specific metrics tool: let the user ask the agent to check and report actual session metrics (tokens, cache hit rate, calls/turns, tools, time and cost). Read authoritative harness counters, distinguish unknown/estimated values, and never invent metrics.
+- [ ] On-demand skills: discover project `.agents/skills/`, global `~/.agents/skills/` (resolved with `os.UserHomeDir()`), and preincluded harness skills. Support explicitly configured extra roots for other tool conventions; proposed duplicate-name precedence: project > global > bundled.
+- [ ] Parse `SKILL.md` name/description into a stable startup catalog; use `load_skill` to append full instructions only when needed. Bound reads and keep referenced files inside authorized skill roots. Skills do not automatically install tools, provide credentials or grant permissions.
+- [ ] Consider bundled browser, Firecrawl and Rust/Loco skills. Keep browser/search execution in real tool implementations; skills explain how to use them and must not bypass provider selection, permissions or budget checks.
+- [ ] Rich terminal UI. Consider session resume and context compaction only after measuring cache impact.
+- [ ] When implementing compaction, place a compacted summary block immediately after the system prompt. Preserve necessary decisions, progress and unresolved work; strip or remove older tool outputs according to relevance. Keep retained tool-call/result groups protocol-valid, retain original history in private logs, and measure/document the cache-prefix reset caused by compaction.
 - [ ] Revisit runtime subagents, parallel tool execution and stronger sandboxing separately. Keep the benchmark loop sequential.
 
 ## Suggested parallel development split

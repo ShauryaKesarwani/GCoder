@@ -2,11 +2,11 @@
 
 Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
 DeepSeek Flash is the default and the required benchmark model. The first working stage
-supports `read`, `write`, `edit` and foreground/background `bash`. See [TODO.md](TODO.md) for delivery gates.
+supports `read`, `write`, `edit`, foreground/background `bash` and optional
+`web_search` and `web_fetch`. See [TODO.md](TODO.md) for delivery gates.
 
 New to the codebase? See the [file-by-file guide](docs/personal_docs/code-map.md).
-The [search notes](docs/personal_docs/search.md) explain the intended DeepSeek default,
-optional fallback, and budget blocker before search can be enabled.
+The [search notes](docs/personal_docs/search.md) cover provider APIs and pricing.
 
 ## Build and run
 
@@ -56,6 +56,33 @@ echo "Read hello.py" | ./harness run --allow-paid
 The final answer goes to stdout; progress, session path and summary go to
 stderr. A completed answer exits 0; failure or a limit before completion exits
 nonzero. A model answer is not independent verification. See `./harness run -h`.
+
+## Switching web providers
+
+Set the keys once in `.env`, change only `SEARCH_PROVIDER`, then restart `./harness run`.
+The model endpoint and model ID stay independent.
+
+```dotenv
+SEARCH_PROVIDER=firecrawl
+FIRECRAWL_API_KEY=
+DEEPSEEK_SEARCH_API_KEY=
+```
+
+- `firecrawl`: Firecrawl v2 Search and Scrape. Requires `FIRECRAWL_API_KEY`.
+  Checks remaining credits before each call. Basic search uses two credits
+  for up to ten results; a basic HTML fetch uses one. PDF parsing is limited to one page.
+- `deepseek`: standalone DeepSeek Search and Fetch, $0.00075 per successful
+  request, reserved from the cumulative DeepSeek ledger. Set `DEEPSEEK_SEARCH_API_KEY`
+  when using FreeInference or another gateway. On the official DeepSeek endpoint
+  GCoder can reuse the model key if this field is empty.
+- `off` (default): omit both tools. Loopback model runs always disable external search.
+
+Try: **Search for the Loco Rust framework, fetch the official homepage and cite the URL.**
+The model sends `web_search` a `query` and optional `limit` (1–10, default 5),
+or `web_fetch` a public `url`. Queries and URLs go to the selected service.
+There is no automatic fallback. Each session allows ten combined web requests.
+`web.jsonl` records the provider, operation, success and applicable DeepSeek charge.
+Firecrawl credits are separate from the DeepSeek dollar budget.
 
 ## Running commands
 

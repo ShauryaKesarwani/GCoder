@@ -19,6 +19,7 @@ type Registry struct {
 	Root            *os.Root
 	Shell           process.Shell
 	Jobs            *process.Jobs
+	Web             *Web
 	Timeout         time.Duration
 	AllowedCommands []string
 	Confirm         func(context.Context, string) (bool, error)
@@ -37,6 +38,11 @@ func (tools Registry) Run(ctx context.Context, function deepseek.Function) (stri
 		return tools.edit(function.Arguments)
 	case "bash":
 		return tools.bash(ctx, function.Arguments)
+	case "web_search", "web_fetch":
+		if tools.Web == nil {
+			return "", errors.New("web tools disabled")
+		}
+		return tools.Web.run(ctx, function, tools.Clean)
 	default:
 		return "", fmt.Errorf("unknown tool %q", function.Name)
 	}
