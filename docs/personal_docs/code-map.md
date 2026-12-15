@@ -94,7 +94,7 @@ file contains tests, not code executed by the normal CLI.
 - `internal/tools/dispatch_test.go`: validates tool behavior and blocked path
   escapes/protected paths.
 
-## Foreground shell
+## Shell commands: follow `python3 hello.py` through the code
 
 1. `internal/tools/bash.go` validates the command and timeout.
 2. `internal/permissions/shell.go` returns allow, ask or deny. The terminal's
@@ -107,8 +107,26 @@ file contains tests, not code executed by the normal CLI.
 5. `internal/agent/execute_tools.go` appends diagnostics even after a failed
    command, so the model can correct a mistake on the next turn.
 
-Native file tools are rooted. Shell commands are not sandboxed. Background
-jobs, native grep/find/ls, todo and web search are pending.
+## Why a server needs a different wait
+
+Think of Python's `subprocess.run()` versus `subprocess.Popen()`. Both start
+a process. The difference is when the caller gets control back.
+
+- `internal/process/shell.go`: `launch` sets up the workspace, environment,
+  output and child process. Foreground `Run` calls `cmd.Wait()` immediately.
+- `internal/process/jobs.go`: `Jobs.Start` calls that same `launch`, but
+  runs `cmd.Wait()` in a goroutine (a lightweight concurrent Go function).
+  The agent gets `job-1` immediately and can call curl while the server runs.
+- `job.done` is a channel used like a Python `threading.Event`. Closing it
+  means cleanup finished and the result can be read. `Status` checks without
+  waiting; `Stop` cancels the command and waits for the channel to close.
+- `internal/process/output.go`: a mutex protects the output buffer when the
+  server writes logs at the same time as `status` reads them.
+- `internal/agent/conversation.go` creates one job list per session.
+  `internal/agent/summary.go` calls `StopAll` on exit, including failures.
+
+Native file tools are rooted. Shell commands are not sandboxed. Native
+grep/find/ls, todo and web search are pending.
 
 ## Budget, metrics and logs
 

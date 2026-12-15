@@ -2,7 +2,7 @@
 
 Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
 DeepSeek Flash is the default and the required benchmark model. The first working stage
-supports `read`, `write`, `edit` and foreground `bash`. See [TODO.md](TODO.md) for delivery gates.
+supports `read`, `write`, `edit` and foreground/background `bash`. See [TODO.md](TODO.md) for delivery gates.
 
 New to the codebase? See the [file-by-file guide](docs/personal_docs/code-map.md).
 The [search notes](docs/personal_docs/search.md) explain the intended DeepSeek default,
@@ -78,10 +78,15 @@ once per exact command you trust, for example:
   --prompt 'Run python3 hello.py and report its output.'
 ```
 
-`--command-timeout 10m` or `COMMAND_TIMEOUT=10m` sets the default and maximum.
-The terminal shows bounded, redacted stdout and stderr as lines arrive. For
+`--command-timeout 10m` or `COMMAND_TIMEOUT=10m` sets the default and maximum
+duration for timed commands, including background jobs. Only `start` accepts
+an explicit `"timeout":0` for services needed until stopped or session exit.
+The default is 10 minutes. The model can choose a shorter timeout; for more time,
+increase the configured limit before starting a new session.
+Omitting `timeout` always uses the configured duration. For foreground commands the
+terminal shows bounded, redacted stdout and stderr as lines arrive. For
 large outputs the model gets the beginning and end, plus the exit status.
-Ctrl+C cancels the session. Background job management is pending.
+Ctrl+C cancels the session.
 
 Linux/macOS use Bash. Windows prefers a full [Git for Windows](https://git-scm.com/download/win)
 installation (no WSL needed), then PowerShell 7 or Windows PowerShell.
@@ -94,12 +99,48 @@ start in that directory but run with your OS permissions. Approval and filtered
 environment variables are guardrails, not a sandbox. Build scripts and programs
 can access files outside the workspace. Use a disposable project without secrets.
 
+### Try a background server
+
+Start `./harness run` and ask the following in the same conversation. This
+example uses Python 3, curl and a free local port. Review the `y/N` prompts
+for the server and curl commands.
+
+```text
+You> Write "hello" to hello.txt. Start python3 -u -m http.server 8000 --bind 127.0.0.1 in the background. Leave it running.
+You> Use curl to fetch http://127.0.0.1:8000/hello.txt and check the server logs for the request.
+You> Stop the server.
+```
+
+The model uses **one** tool named `bash` for all four operations. These are
+example tool arguments, not commands you need to type:
+
+```json
+{"operation":"start","command":"python3 -u -m http.server 8000 --bind 127.0.0.1"}
+{"operation":"run","command":"curl -fsS http://127.0.0.1:8000/hello.txt"}
+{"operation":"status","process_id":"job-1"}
+{"operation":"stop","process_id":"job-1"}
+```
+
+`run` is the default and waits for exit. `start` returns a session ID as soon
+as the shell starts. Don't append `&`. A running process may still be starting
+up; check readiness with a real request. `status` shows state and bounded
+output on demand so logs won't interrupt typing. `stop` waits for cleanup.
+Only the current session's IDs work, never arbitrary OS process IDs.
+
+The session allows four simultaneous jobs and retains up to 16 job records,
+evicting the oldest finished record first. An interactive job can survive
+multiple prompts. One-shot jobs end with the task. Session exit cancels
+remaining jobs using Unix process groups or Windows Job Objects.
+On Unix, Ctrl+C, terminal hangup and SIGTERM trigger cleanup. A forced
+`SIGKILL` cannot run cleanup and may leave Unix jobs behind.
+
 ## Try it without credits
 
 ```sh
 go test -v ./cmd/harness -run TestChatFollowUp
 go test -v ./cmd/harness -run TestHeadless
 go test -v ./cmd/harness -run TestShellInConversation
+go test -v ./internal/process -run TestBackgroundServer
 go test ./...
 go vet ./...
 ```
