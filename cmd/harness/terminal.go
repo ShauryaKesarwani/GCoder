@@ -1,0 +1,67 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	"gcoder/internal/agent"
+	"gcoder/internal/metrics"
+)
+
+// This is the outer loop: one line from the user, one answer from the agent.
+// The inner loop in agent/loop.go may call the model several times per line.
+func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output io.Writer) (err error) {
+	if err := conversation.Start(); err != nil {
+		return err
+	}
+	defer func() { err = conversation.Finish(err) }()
+
+	fmt.Fprintln(output, "Type a prompt. Ctrl+C or Ctrl+D exits.")
+	scanner := bufio.NewScanner(input)
+	scanner.Buffer(make([]byte, 4096), metrics.Context)
+	for conversation.HasTurnsLeft() {
+		fmt.Fprint(output, "\nYou> ")
+		prompt, err := readPrompt(ctx, scanner)
+		if err == io.EOF || err == context.Canceled {
+			fmt.Fprintln(output)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(prompt) == "" {
+			continue
+		}
+		answer, err := conversation.Ask(ctx, prompt)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(output, "Agent>", answer); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintln(output, "Session turn limit reached.")
+	return nil
+}
+
+// A terminal read can block until Enter. Let Ctrl+C return immediately so
+// the CLI can flush the summary and release the budget lock before exiting.
+func readPrompt(ctx context.Context, scanner *bufio.Scanner) (string, error) {
+	ready := make(chan bool, 1)
+	go func() { ready <- scanner.Scan() }()
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case ok := <-ready:
+		if ok {
+			return scanner.Text(), nil
+		}
+		if err := scanner.Err(); err != nil {
+			return "", err
+		}
+		return "", io.EOF
+	}
+}

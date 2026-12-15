@@ -1,0 +1,69 @@
+package agent
+
+import (
+	"context"
+	"io"
+	"time"
+
+	"gcoder/internal/metrics"
+	"gcoder/internal/provider/deepseek"
+	"gcoder/internal/session"
+	"gcoder/internal/tools"
+)
+
+// Client is the one operation the agent needs from an HTTP client.
+// It returns both the decoded response and the original JSON for the usage log.
+type Client interface {
+	Complete(context.Context, []byte) (deepseek.Response, []byte, error)
+}
+
+// A Run owns one conversation. Like a Python object's self, the receiver
+// named "run" gives its methods access to the same history and counters.
+type Run struct {
+	// Set by the CLI before the first question.
+	Model    string
+	Effort   string
+	MaxTurns int
+	Client   Client
+	Tools    tools.Registry
+	Log      *session.Log
+	Budget   *metrics.Ledger // nil when the provider's prices are unknown
+	Progress io.Writer
+
+	// Private state shared by all questions in this conversation.
+	request     deepseek.Request
+	started     time.Time
+	stats       summary
+	repeats     guard
+	lastWarning int64
+}
+
+// Start freezes the system instructions and tool list once for prompt caching.
+func (run *Run) Start() error {
+	if run.Model == "" {
+		run.Model = deepseek.Model
+	}
+	request, err := deepseek.NewRequest(run.Model, run.Effort, 8192)
+	if err != nil {
+		return err
+	}
+	request.Tools = tools.Schemas()
+	request.Messages = []deepseek.Message{systemPrompt(run.Tools.Root.Name())}
+	run.request = request
+	run.started = time.Now()
+	run.stats.Model = run.Model
+	run.stats.ContextLimit = metrics.Context
+	if run.Budget != nil {
+		run.stats.CostNanoUSD = new(int64)
+	}
+	return nil
+}
+
+// Execute is the one-question version used by scripts and experiments.
+func (run *Run) Execute(ctx context.Context, prompt string) (string, error) {
+	if err := run.Start(); err != nil {
+		return "", err
+	}
+	answer, err := run.Ask(ctx, prompt)
+	return answer, run.Finish(err)
+}

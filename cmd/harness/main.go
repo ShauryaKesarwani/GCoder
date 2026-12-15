@@ -1,0 +1,87 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+
+	"gcoder/internal/agent"
+	"gcoder/internal/config"
+	"gcoder/internal/metrics"
+	"gcoder/internal/provider/deepseek"
+	"gcoder/internal/session"
+	"gcoder/internal/tools"
+)
+
+func main() {
+	// Ctrl+C cancels the current HTTP request as well as the input prompt.
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	cancel()
+	if errors.Is(err, context.Canceled) {
+		os.Exit(130)
+	}
+	if err != nil && !errors.Is(err, flag.ErrHelp) {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// Both the terminal and one-shot CLI use the same workspace, client and loop.
+func run(ctx context.Context, args []string, input io.Reader, output, progress io.Writer) (err error) {
+	settings, err := config.Parse(args, input)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(settings.Workspace)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	var ledger *metrics.Ledger
+	if settings.FlashPricing {
+		ledger, err = metrics.Open(settings.LedgerDir, settings.Budget)
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, ledger.Close()) }()
+	} else {
+		fmt.Fprintln(progress, "Custom endpoint/model: cost unknown; Flash budget limit inactive.")
+	}
+	log, err := session.New(settings.State, settings.Redactions...)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(progress, "model:", settings.Model, "session:", log.Dir)
+	conversation := agent.Run{
+		Model:    settings.Model,
+		Effort:   settings.Effort,
+		MaxTurns: settings.MaxTurns,
+		Client:   deepseek.New(settings.URL, settings.Key),
+		Tools:    tools.Registry{Root: root},
+		Budget:   ledger,
+		Log:      log,
+		Progress: progress,
+	}
+	if settings.Interactive {
+		fmt.Fprintln(progress, "workspace:", settings.Workspace)
+		if settings.Paid {
+			fmt.Fprintln(progress, "Enter sends your prompt to", log.Clean(settings.URL), "(live API; charges may apply).")
+		}
+		err = chat(ctx, &conversation, input, output)
+	} else {
+		var answer string
+		answer, err = conversation.Execute(ctx, settings.Prompt)
+		if err == nil {
+			_, err = fmt.Fprintln(output, answer)
+		}
+	}
+	if err != nil && !errors.Is(err, context.Canceled) {
+		return errors.New(log.Clean(err.Error()))
+	}
+	return err
+}
