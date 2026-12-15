@@ -1,0 +1,7 @@
+# Terminal UI (after functional headless path)
+
+Use Bubble Tea for interaction/state, Lip Gloss for styling, Bubbles for viewport/input/spinner. Choose compatible versions and pin in go.mod. No full dashboard framework or elaborate custom controls needed.
+
+Headless renderer prints request start, assistant commentary on complete response, each tool call/arguments, live sanitized shell output, status/duration, todo updates, and latest/cumulative usage after each API response. Do not wait until session end. TUI consumes identical events; keep engine independent.
+
+Initial TUI: scrollable conversation and styled tool blocks, multiline prompt, spinner/status, hideable simple metrics/todo sidebar if time. Show current model/effort, context utilization (label estimates), per-call and cumulative cache rates, input hit/miss/output tokens, turns, latency, elapsed, cost/remaining, tool success/failure and todo progress. Distinguish verified task result. `/thinking` and Tab cycle supported levels when idle (avoid input focus conflict), headless flag also supported. Freeze effort during benchmark. Enter submit, Shift+Enter newline where terminal supports it; document fallback. Ctrl+C cancels and cleans processes; clear exit behavior. Mouse expand/collapse, cursor placement, resize and advanced panels optional later. No token streaming required; shell output may stream while model responses arrive whole. Keep output responsive and bounded.
