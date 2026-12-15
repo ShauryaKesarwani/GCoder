@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -41,6 +42,9 @@ func GitAdvice() string {
 	if executable("git") != "" {
 		return ""
 	}
+	if runtime.GOOS == "windows" {
+		return "Git not on PATH. Install full Git for Windows from https://git-scm.com/download/win for Git Bash."
+	}
 	return "Git not on PATH. Install Git with your system package manager to enable Git commands."
 }
 
@@ -51,6 +55,7 @@ func commandEnv() []string {
 	for _, name := range []string{
 		"PATH", "HOME", "USER", "LANG", "LC_ALL", "TMPDIR", "TMP", "TEMP",
 		"GOPATH", "GOROOT", "GOCACHE", "GOMODCACHE", "CARGO_HOME", "RUSTUP_HOME",
+		"USERPROFILE", "SystemRoot", "ComSpec", "PATHEXT", "LOCALAPPDATA", "APPDATA",
 	} {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
@@ -69,6 +74,10 @@ func (shell Shell) Run(ctx context.Context, dir, command string, timeout time.Du
 	defer cancel()
 
 	args := []string{"--noprofile", "--norc", "-c", command}
+	if shell.Name == "PowerShell" {
+		args = []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+			"$ErrorActionPreference='Stop'; " + command + "\nif (!$?) { exit 1 }; exit $LASTEXITCODE"}
+	}
 	cmd := exec.CommandContext(ctx, shell.Path, args...)
 	cmd.Dir = dir
 	cmd.Env = commandEnv()

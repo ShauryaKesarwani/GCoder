@@ -86,7 +86,7 @@ file contains tests, not code executed by the normal CLI.
 
 ## Tools and filesystem safety
 
-- `internal/tools/schemas.go`: stable list of `read`, `write`, `edit` descriptions.
+- `internal/tools/schemas.go`: stable list of `read`, `write`, `edit` and, when available, `bash` descriptions.
 - `internal/tools/dispatch.go`: turns the requested function name and JSON
   arguments into a Go function call and bounds the output.
 - `internal/tools/files.go`: rooted file access, protected path checks, symlink
@@ -94,9 +94,21 @@ file contains tests, not code executed by the normal CLI.
 - `internal/tools/dispatch_test.go`: validates tool behavior and blocked path
   escapes/protected paths.
 
-Native file tools are rooted; that is not an operating-system sandbox.
-Shell execution, permissions, process lifecycle, grep/find/ls, todo and web
-search are pending, not hidden elsewhere.
+## Foreground shell
+
+1. `internal/tools/bash.go` validates the command and timeout.
+2. `internal/permissions/shell.go` returns allow, ask or deny. The terminal's
+   callback asks `y/N`; headless runs refuse unresolved questions.
+3. `internal/process/shell.go` starts the shell in the workspace with a
+   filtered environment. `output.go` limits live and retained output.
+4. `shell_unix.go` uses Bash and a process group on Linux/macOS. On Windows,
+   `shell_windows.go` selects Git Bash or PowerShell and `job_windows.go`
+   puts the process in a Job Object before it can start child processes.
+5. `internal/agent/execute_tools.go` appends diagnostics even after a failed
+   command, so the model can correct a mistake on the next turn.
+
+Native file tools are rooted. Shell commands are not sandboxed. Background
+jobs, native grep/find/ls, todo and web search are pending.
 
 ## Budget, metrics and logs
 

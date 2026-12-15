@@ -64,6 +64,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 	}
 	if shell.Path == "" {
 		fmt.Fprintln(progress, "No supported shell found. File tools remain available.")
+	} else if shell.Name == "PowerShell" {
+		fmt.Fprintln(progress, "Git Bash unavailable; the bash tool will run PowerShell commands.")
 	} else {
 		fmt.Fprintln(progress, "shell:", shell.Name, "(foreground)")
 	}

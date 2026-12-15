@@ -31,7 +31,8 @@ func Check(command string, preapproved []string) Decision {
 	// Exact strings only. "ls && ..." and "ls $(...)" must never inherit
 	// permission from "ls". Builds, tests and scripts can run project code.
 	switch command {
-	case "pwd", "ls", "ls -a", "ls -l", "ls -la", "ls -al", "git --version":
+	case "pwd", "ls", "ls -a", "ls -l", "ls -la", "ls -al", "git --version",
+		"Get-Location", "Get-ChildItem":
 		return Allow
 	}
 	if slices.Contains(preapproved, command) {

@@ -2,7 +2,7 @@
 
 Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
 DeepSeek Flash is the default and the required benchmark model. The first working stage
-supports `read`, `write` and `edit`. See [TODO.md](TODO.md) for delivery gates.
+supports `read`, `write`, `edit` and foreground `bash`. See [TODO.md](TODO.md) for delivery gates.
 
 New to the codebase? See the [file-by-file guide](docs/personal_docs/code-map.md).
 The [search notes](docs/personal_docs/search.md) explain the intended DeepSeek default,
@@ -10,7 +10,8 @@ optional fallback, and budget blocker before search can be enabled.
 
 ## Build and run
 
-Go 1.25+; the harness uses the standard library. From the repository root:
+Go 1.25+. Linux and macOS use the standard library. Windows also uses
+`golang.org/x/sys/windows` for process management. From the repository root:
 
 ```sh
 go build -o harness ./cmd/harness
@@ -56,11 +57,49 @@ The final answer goes to stdout; progress, session path and summary go to
 stderr. A completed answer exits 0; failure or a limit before completion exits
 nonzero. A model answer is not independent verification. See `./harness run -h`.
 
+## Running commands
+
+In `./harness run`, try `Run python3 hello.py and tell me what it prints.`
+The model can call `bash` with a command and an optional timeout in whole
+seconds. Commands start in the selected workspace, with no interactive stdin.
+
+- **Allow:** exact inspection commands such as `pwd`, `ls -la` and `git --version`.
+- **Ask:** other commands, including tests, builds, installs and scripts. At
+  `Run "python3 hello.py"? [y/N]`, enter `y` to approve once. Enter alone
+  declines. The model receives the result or refusal.
+- **Deny:** obvious protected paths, workspace escapes and dangerous operations.
+  A denial overrides preapproval. See [the policy](internal/permissions/shell.go).
+
+Headless mode declines questions instead of waiting. Use `--allow-command`
+once per exact command you trust, for example:
+
+```sh
+./harness run --allow-paid --allow-command 'python3 hello.py' \
+  --prompt 'Run python3 hello.py and report its output.'
+```
+
+`--command-timeout 10m` or `COMMAND_TIMEOUT=10m` sets the default and maximum.
+The terminal shows bounded, redacted stdout and stderr as lines arrive. For
+large outputs the model gets the beginning and end, plus the exit status.
+Ctrl+C cancels the session. Background job management is pending.
+
+Linux/macOS use Bash. Windows prefers a full [Git for Windows](https://git-scm.com/download/win)
+installation (no WSL needed), then PowerShell 7 or Windows PowerShell.
+The tool keeps the name `bash` and tells the model which shell is active.
+A failed command is never retried under another shell. If none is available,
+the native file tools still work.
+
+**Workspace scope:** `os.Root` confines the native file tools. Shell commands
+start in that directory but run with your OS permissions. Approval and filtered
+environment variables are guardrails, not a sandbox. Build scripts and programs
+can access files outside the workspace. Use a disposable project without secrets.
+
 ## Try it without credits
 
 ```sh
 go test -v ./cmd/harness -run TestChatFollowUp
 go test -v ./cmd/harness -run TestHeadless
+go test -v ./cmd/harness -run TestShellInConversation
 go test ./...
 go vet ./...
 ```

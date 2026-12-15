@@ -17,8 +17,13 @@
 - [x] Plain `./harness run` conversation: follow-ups, visible replies and tools, Ctrl+C/EOF, one summary.
 - [x] Verify rebuilt CLI on Linux with a local mock: terminal, cancellation during a request, `--prompt`, `--prompt-file` and multiline piped stdin.
 - [x] Update README and `docs/personal_docs/code-map.md` with current commands and the two loops.
-- [ ] Add live event callbacks and runtime discovery with shell support.
-- [ ] Shell permissions, foreground/background lifecycle and verification.
+- [x] Foreground Bash: Linux runtime tested, macOS cross-built. Timeout, cancellation, filtered environment and bounded live output.
+- [x] Read-only allowlist, interactive y/N, explicit denials and exact headless preapproval.
+- [x] Add shell and runtime discovery to the initial prompt and a mocked tool-loop check.
+- [x] Windows: Git Bash first, PowerShell fallback, Job Object cleanup. Cross-compiled Windows amd64 binary and process tests; Windows vet passed.
+- [x] Linux terminal smoke test: fake model, automatic `pwd`, approved Python execution, live output, ordered tool results and Ctrl+C.
+- [ ] Run native macOS and Windows shell tests, including cancellation and fallback checks.
+- [ ] Managed background jobs (start/status/stop) and benchmark verification.
 - [ ] Native search protocol and cost checks; grep/find/ls and todo.
 - [ ] Resolve native search's multi-step request cost bound before enabling it;
   DeepSeek is the intended default, Firecrawl an optional fallback. Configuration
