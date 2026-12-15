@@ -1,4 +1,5 @@
-// Package process runs a foreground command. The caller decides permissions.
+// Package process runs foreground commands and session-owned background jobs.
+// The caller decides permissions.
 package process
 
 import (
@@ -64,15 +65,8 @@ func commandEnv() []string {
 	return append(env, "NO_COLOR=1", "TERM=dumb", "GIT_TERMINAL_PROMPT=0")
 }
 
-// Run passes the same writer to both pipes. os/exec serializes their writes.
-// The returned text includes diagnostics even on failure or timeout.
-func (shell Shell) Run(ctx context.Context, dir, command string, timeout time.Duration, clean func(string) string, live func(string)) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
+// Both modes start exactly the same way. Only who waits for the command differs.
+func (shell Shell) launch(ctx context.Context, dir, command string, output *capture) (*exec.Cmd, func(), error) {
 	args := []string{"--noprofile", "--norc", "-c", command}
 	if shell.Name == "PowerShell" {
 		args = []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
@@ -81,12 +75,21 @@ func (shell Shell) Run(ctx context.Context, dir, command string, timeout time.Du
 	cmd := exec.CommandContext(ctx, shell.Path, args...)
 	cmd.Dir = dir
 	cmd.Env = commandEnv()
-	output := &capture{clean: clean, live: live}
+	// Using one writer makes os/exec serialize writes from stdout and stderr.
 	cmd.Stdout = output
 	cmd.Stderr = output
 	// A child can inherit the pipes and keep them open after its parent exits.
 	cmd.WaitDelay = time.Second
 	cleanup, err := start(cmd)
+	return cmd, cleanup, err
+}
+
+// Run waits here, so the agent gets the exit status and diagnostics together.
+func (shell Shell) Run(ctx context.Context, dir, command string, timeout time.Duration, clean func(string) string, live func(string)) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	output := &capture{clean: clean, live: live}
+	cmd, cleanup, err := shell.launch(ctx, dir, command, output)
 	if err != nil {
 		return "", err
 	}
