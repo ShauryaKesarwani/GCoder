@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+/.gcoder/
+/logs/
+/harness
+/harness.exe
+/gcoder-comparison.test
+/work/

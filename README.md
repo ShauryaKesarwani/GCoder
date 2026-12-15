@@ -1,1 +1,166 @@
 # GCoder
+
+Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
+DeepSeek Flash is the default and the required benchmark model. The first working stage
+supports `read`, `write` and `edit`. See [TODO.md](TODO.md) for delivery gates.
+
+New to the codebase? See the [file-by-file guide](docs/personal_docs/code-map.md).
+The [search notes](docs/personal_docs/search.md) explain the intended DeepSeek default,
+optional fallback, and budget blocker before search can be enabled.
+
+## Build and run
+
+Go 1.25+; the harness uses the standard library. From the repository root:
+
+```sh
+go build -o harness ./cmd/harness
+./harness run
+```
+
+For a live endpoint, configure the model, URL and key in `.env` first (see
+[Selecting a model](#selecting-a-model)). The CLI reads `.env` automatically.
+If you already built the binary, just run `./harness run` in a terminal.
+
+```text
+You> Create hello.py that prints Hello and read it back.
+...
+Agent> I created hello.py and checked its contents.
+
+You> Change the greeting to Hello, world!
+```
+
+- **Enter** submits one line to the configured endpoint. Opening the prompt
+  sends nothing. A live request can incur charges.
+- Each complete model reply and tool status appears as it arrives. There is
+  no token streaming. When the model stops requesting tools, `You>` returns.
+- Follow-ups share the same history and `--max-turns` limit. One model response
+  is one turn. **Ctrl+C** cancels and exits; **Ctrl+D** exits at an empty prompt
+  on Unix. The session summary is written once on exit.
+- `./work` is created relative to the launch directory if missing. Existing files
+  are kept. `read`, `write` and `edit` are rooted there, so `hello.py` means
+  `./work/hello.py`. Use `--workspace ./another-project` to select an existing
+  directory explicitly. `--workspace .` grants access to the launch directory.
+
+### One task, then exit
+
+Use `--prompt`, `--prompt-file` or piped stdin for a single task. Live one-shot
+requests require `--allow-paid`. These are alternative examples:
+
+```sh
+./harness run --allow-paid --prompt "Read hello.py and explain it."
+./harness run --allow-paid --prompt-file task.md --max-turns 5
+echo "Read hello.py" | ./harness run --allow-paid
+```
+
+The final answer goes to stdout; progress, session path and summary go to
+stderr. A completed answer exits 0; failure or a limit before completion exits
+nonzero. A model answer is not independent verification. See `./harness run -h`.
+
+## Try it without credits
+
+```sh
+go test -v ./cmd/harness -run TestChatFollowUp
+go test -v ./cmd/harness -run TestHeadless
+go test ./...
+go vet ./...
+```
+
+`TestHeadless` runs the CLI entry point against a local fake server in a temporary
+workspace. The first reply requests four tools, including one denied read. The
+second request must preserve the prefix, reasoning and all four ordered results.
+The cache counters are fixtures, not measured provider performance.
+
+To use your own local Chat Completions mock, point `--base-url` at its listening
+port and choose an existing, disposable workspace:
+
+```sh
+./harness run --workspace ./work --base-url http://127.0.0.1:8080 --prompt "Read main.go and explain it"
+```
+
+Omit `--prompt` to chat with that same local mock from a terminal.
+
+## Selecting a model
+
+Set `MODEL_BASE_URL` and `MODEL_NAME` together in `.env`. Use the provider's
+base path, including `/v1` if required; GCoder appends `/chat/completions`.
+The model must support function tools and non-streaming Chat Completions.
+For example, with a provider key in `MODEL_API_KEY`:
+
+```dotenv
+MODEL_BASE_URL=https://provider.example/v1
+MODEL_NAME=vendor/coder
+THINKING=auto
+```
+
+`--model` overrides the configured ID for one run. `--base-url` overrides the
+endpoint. Live traffic requires HTTPS. Keep the provider key
+paired with the chosen URL. The existing `DEEPSEEK_API_KEY` setting still works
+when using the configured base URL. Use `MODEL_API_KEY` when overriding the host.
+
+Only official DeepSeek Flash runs use the Flash spending limit. For other live
+models and endpoints the harness records usage, shows cost as unknown and does
+not enforce a dollar cap. `--max-turns` still applies.
+
+## SDK comparison
+
+The optional experiment uses an alternate dependency file so the SDK and its
+Go 1.26 requirement stay out of the harness build.
+
+```sh
+GOTOOLCHAIN=go1.26.0 go test -modfile=experiments/testdata/parity.mod -v ./experiments/testdata
+```
+
+Against the same fake endpoint, OpenAI Go v3.111.0 and the raw HTTP client sent
+equivalent JSON and decoded matching text, function calls and usage. The SDK
+needed `WithJSONSet` for `thinking` and `ExtraFields` for DeepSeek cache
+counters. Its default `ToParam()` dropped `reasoning_content`; explicitly
+restoring it produced matching replay. The raw client models these fields
+directly. This comparison covers non-streaming function calls, not native web
+tools, live model quality, billing or provider cache behavior.
+
+`TestLoopComparison` also runs both clients through the same two-turn agent
+loop with a temporary file and checks the answer. It defaults to a mock.
+For an explicitly authorized live comparison, build the test binary and run
+it from the repository root so it sees `.env`:
+
+```sh
+GOTOOLCHAIN=go1.26.0 go test -modfile=experiments/testdata/parity.mod -c -o ./gcoder-comparison.test ./experiments/testdata
+./gcoder-comparison.test -test.v -test.run '^TestLoopComparison$' -live-comparison
+```
+
+Live mode first checks the official balance endpoint and requires $1.30
+available in USD for four worst-case reservations. The two clients share the
+paid ledger. Raw HTTP runs first; the second run may benefit from an already
+cached prefix. This is a compatibility check, not a speed or cache benchmark.
+The SDK adapter is scoped to one assistant tool batch.
+
+## Runtime defaults
+
+- Flags override environment, then simple `KEY=value` entries from `.env` in
+  the launch directory. See `.env.example`. Mock mode uses numeric loopback
+  HTTP only and sends no auth header.
+- Default model `deepseek-flash`, 80 turns, 8,192 output tokens per call,
+  five-minute HTTP timeout. `--thinking auto` uses `high` for Flash and omits
+  reasoning options for other models. Explicit `low`, `high` or `max` sends
+  `reasoning_effort`. `none` disables [Flash thinking](https://api-docs.deepseek.com/guides/thinking_mode/)
+  and omits reasoning options elsewhere. Stable system message and ordered
+  schemas; append-only messages. Stop conservatively using encoded request
+  bytes plus framing slack against the 1M context window.
+- Use relative paths with `/`. Native tools use `os.Root`, reject symlinks,
+  `.git` and real `.env` paths, and handle text up to 1 MiB. Reads default to
+  200 lines; tool output is capped at 16 KiB. Edits take one unique
+  `oldText`/`newText` pair. Writes and edits replace via same-directory rename.
+- [Flash peak prices](https://api-docs.deepseek.com/quick_start/pricing/)
+  checked 2026-12-15: $0.006/$0.30/$1.20 per million hit/miss/output tokens.
+  Costs are conservative accounting estimates, not invoices. Reserve the full
+  context as misses plus output ($0.3098304) before each call. Stop if this
+  would exceed 96% of the cumulative cap (at most $5). Uncertain requests
+  retain their reservation. No automatic retries. Paid ledger: `~/.gcoder/spent`,
+  independent of log location. Concurrent runs sharing a ledger fail closed;
+  after a crash verify no active run and reconcile charges before clearing a stale lock.
+- Private session directories under `STATE_DIR` (default `~/.gcoder`, separate
+  `mock/` subtree for local tests) contain sanitized `session.jsonl`, per-call
+  `usage.jsonl` and `summary.json`. Costs use billionths of a USD. Cache rate
+  is total hits / total hits and misses, undefined if incomplete or empty.
+  Reasoning is replayed in memory and redacted from logs. Logs may contain
+  source code; review before sharing.
