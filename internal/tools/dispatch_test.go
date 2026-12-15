@@ -16,9 +16,9 @@ func TestRoot(t *testing.T) {
 	if err := root.Symlink(t.TempDir(), "link"); err != nil {
 		t.Fatal(err)
 	}
-	r := Registry{root}
+	r := Registry{Root: root}
 	for _, path := range []string{"../escape", "/etc/passwd", "link/out", ".env", "dir/../file", ".git/config"} {
-		if _, err := r.Run(deepseek.Function{Name: "write", Arguments: `{"path":"` + path + `","content":"test"}`}); err == nil {
+		if _, err := r.Run(t.Context(), deepseek.Function{Name: "write", Arguments: `{"path":"` + path + `","content":"test"}`}); err == nil {
 			t.Fatal(path)
 		}
 	}
@@ -33,7 +33,7 @@ func TestRoot(t *testing.T) {
 		{"edit", `{"path":"d/f","oldText":"aaa","newText":"first"}`, "edited", false},
 		{"read", `{"path":"d/f"}`, "first\nsecond", false},
 	} {
-		got, err := r.Run(deepseek.Function{Name: tc.name, Arguments: tc.args})
+		got, err := r.Run(t.Context(), deepseek.Function{Name: tc.name, Arguments: tc.args})
 		if got != tc.want || (err != nil) != tc.fail {
 			t.Errorf("%s: %q %v", tc.args, got, err)
 		}

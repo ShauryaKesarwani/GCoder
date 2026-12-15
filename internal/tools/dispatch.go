@@ -1,23 +1,32 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"gcoder/internal/process"
 	"gcoder/internal/provider/deepseek"
 )
 
 // Every native file operation goes through the same workspace root.
 type Registry struct {
-	Root *os.Root
+	Root            *os.Root
+	Shell           process.Shell
+	Timeout         time.Duration
+	AllowedCommands []string
+	Confirm         func(context.Context, string) (bool, error)
+	Clean           func(string) string
+	Live            func(string)
 }
 
 // Run dispatches one model request. Only explicitly listed tools can execute.
-func (tools Registry) Run(function deepseek.Function) (string, error) {
+func (tools Registry) Run(ctx context.Context, function deepseek.Function) (string, error) {
 	switch function.Name {
 	case "read":
 		return tools.read(function.Arguments)
@@ -25,6 +34,8 @@ func (tools Registry) Run(function deepseek.Function) (string, error) {
 		return tools.write(function.Arguments)
 	case "edit":
 		return tools.edit(function.Arguments)
+	case "bash":
+		return tools.bash(ctx, function.Arguments)
 	default:
 		return "", fmt.Errorf("unknown tool %q", function.Name)
 	}

@@ -90,7 +90,7 @@ func TestHeadless(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if r.Header.Get("Authorization") != "" || req.Effort != "high" || req.Model != "deepseek-flash" || len(req.Tools) != 3 {
+		if r.Header.Get("Authorization") != "" || req.Effort != "high" || req.Model != "deepseek-flash" || len(req.Tools) < 3 {
 			t.Error("unexpected config or leaked key")
 		}
 		switch len(req.Messages) {

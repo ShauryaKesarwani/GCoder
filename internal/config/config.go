@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"gcoder/internal/metrics"
 	"gcoder/internal/provider/deepseek"
@@ -21,11 +22,13 @@ const endpoint = "https://api.deepseek.com"
 const DefaultWorkspace = "./work"
 
 type Config struct {
-	Workspace   string
-	State       string
-	LedgerDir   string
-	Prompt      string
-	Interactive bool
+	Workspace       string
+	State           string
+	LedgerDir       string
+	Prompt          string
+	Interactive     bool
+	CommandTimeout  time.Duration
+	AllowedCommands []string
 
 	URL        string
 	Key        string
@@ -70,6 +73,11 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	flags.BoolVar(&settings.Paid, "allow-paid", false, "authorize live HTTPS requests for a one-shot task")
 	flags.StringVar(&settings.Effort, "thinking", get("THINKING", "auto"), "auto, none, low, high, max")
 	turns := flags.String("max-turns", get("MAX_TURNS", "80"), "model call limit")
+	timeout := flags.String("command-timeout", get("COMMAND_TIMEOUT", "10m"), "maximum duration per shell command, e.g. 90s or 10m")
+	flags.Func("allow-command", "preapprove one exact shell command (repeatable)", func(command string) error {
+		settings.AllowedCommands = append(settings.AllowedCommands, command)
+		return nil
+	})
 	budget := flags.String("budget-usd", get("BUDGET_USD", "5"), "cumulative USD cap (max 5)")
 	if err := flags.Parse(args[1:]); err != nil {
 		return settings, err
@@ -87,6 +95,10 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	settings.MaxTurns, err = strconv.Atoi(*turns)
 	if err != nil || settings.MaxTurns < 1 {
 		return settings, errors.New("max-turns must be positive")
+	}
+	settings.CommandTimeout, err = time.ParseDuration(*timeout)
+	if err != nil || settings.CommandTimeout < time.Second {
+		return settings, errors.New("command-timeout must be a duration of at least 1s")
 	}
 	settings.Budget, err = parseBudget(*budget)
 	if err != nil {

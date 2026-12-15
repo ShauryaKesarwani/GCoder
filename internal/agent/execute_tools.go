@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"gcoder/internal/provider/deepseek"
 	"gcoder/internal/tools"
@@ -22,14 +23,25 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 		if stalled {
 			err = errors.New("skipped: repetition limit")
 		} else {
-			result, err = run.Tools.Run(function)
+			result, err = run.Tools.Run(ctx, function)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(err, io.EOF) {
+				return err
+			}
 		}
 
 		// A tool error is feedback for the model, not a failed HTTP request.
 		if err != nil {
 			run.stats.ToolFailure++
-			result = "error: " + err.Error()
-			fmt.Fprintln(run.Progress, run.Log.Clean(result))
+			failure := "error: " + err.Error()
+			fmt.Fprintln(run.Progress, run.Log.Clean(failure))
+			// Keep compiler diagnostics even when the command failed.
+			if result != "" {
+				failure += "\n" + result
+			}
+			result = failure
 		} else {
 			run.stats.ToolSuccess++
 			fmt.Fprintln(run.Progress, "ok")

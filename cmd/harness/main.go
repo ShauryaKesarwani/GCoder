@@ -12,6 +12,7 @@ import (
 	"gcoder/internal/agent"
 	"gcoder/internal/config"
 	"gcoder/internal/metrics"
+	"gcoder/internal/process"
 	"gcoder/internal/provider/deepseek"
 	"gcoder/internal/session"
 	"gcoder/internal/tools"
@@ -57,12 +58,26 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 		return err
 	}
 	fmt.Fprintln(progress, "model:", settings.Model, "session:", log.Dir)
+	shell := process.Detect()
+	if advice := process.GitAdvice(); advice != "" {
+		fmt.Fprintln(progress, advice)
+	}
+	if shell.Path == "" {
+		fmt.Fprintln(progress, "No supported shell found. File tools remain available.")
+	} else {
+		fmt.Fprintln(progress, "shell:", shell.Name, "(foreground)")
+	}
 	conversation := agent.Run{
 		Model:    settings.Model,
 		Effort:   settings.Effort,
 		MaxTurns: settings.MaxTurns,
 		Client:   deepseek.New(settings.URL, settings.Key),
-		Tools:    tools.Registry{Root: root},
+		Tools: tools.Registry{
+			Root: root, Shell: shell, Timeout: settings.CommandTimeout,
+			AllowedCommands: settings.AllowedCommands,
+			Clean:           log.Clean,
+			Live:            func(text string) { fmt.Fprint(progress, text) },
+		},
 		Budget:   ledger,
 		Log:      log,
 		Progress: progress,

@@ -22,6 +22,13 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 	fmt.Fprintln(output, "Type a prompt. Ctrl+C or Ctrl+D exits.")
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 4096), metrics.Context)
+	// Use the same scanner for both prompts so buffered input isn't lost.
+	conversation.Tools.Confirm = func(ctx context.Context, command string) (bool, error) {
+		fmt.Fprintf(output, "Run %q? [y/N] ", command)
+		answer, err := readPrompt(ctx, scanner)
+		answer = strings.ToLower(strings.TrimSpace(answer))
+		return answer == "y" || answer == "yes", err
+	}
 	for conversation.HasTurnsLeft() {
 		fmt.Fprint(output, "\nYou> ")
 		prompt, err := readPrompt(ctx, scanner)
@@ -36,6 +43,9 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 			continue
 		}
 		answer, err := conversation.Ask(ctx, prompt)
+		if err == io.EOF {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,79 @@
+package process
+
+import (
+	"bytes"
+	"strings"
+	"unicode"
+)
+
+// Leave room inside the 16 KiB tool result for status and truncation text.
+const outputBytes = 15 * 1024
+
+// Keep a bounded beginning and end for the model. Only the beginning is
+// streamed to the terminal. Continue consuming bytes after both limits.
+type capture struct {
+	head, tail []byte
+	truncated  bool
+	pending    []byte
+	streamed   int
+	clean      func(string) string
+	live       func(string)
+}
+
+func (out *capture) Write(data []byte) (int, error) {
+	size := len(data)
+	out.stream(data)
+	first := min(outputBytes/2-len(out.head), size)
+	out.head = append(out.head, data[:first]...)
+	data = data[first:]
+	if len(data)+len(out.tail) > outputBytes/2 {
+		out.truncated = true
+		keep := max(0, outputBytes/2-len(data))
+		out.tail = append(out.tail[:0], out.tail[len(out.tail)-keep:]...)
+		data = data[max(0, len(data)-outputBytes/2):]
+	}
+	out.tail = append(out.tail, data...)
+	return size, nil
+}
+
+// Buffer incomplete lines so a credential split between writes is redacted
+// as a single value. Never print an unfinished line at the streaming limit.
+func (out *capture) stream(data []byte) {
+	if out.live == nil || out.streamed >= outputBytes {
+		return
+	}
+	part := data[:min(len(data), outputBytes-out.streamed)]
+	out.streamed += len(part)
+	out.pending = append(out.pending, part...)
+	if end := bytes.LastIndexByte(out.pending, '\n'); end >= 0 {
+		out.live(out.sanitize(out.pending[:end+1]))
+		out.pending = append(out.pending[:0], out.pending[end+1:]...)
+	}
+	if out.streamed == outputBytes {
+		out.live("[live output limit reached]\n")
+		out.pending = nil
+	}
+}
+
+func (out *capture) sanitize(data []byte) string {
+	text := strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, string(data))
+	if out.clean != nil {
+		return out.clean(text)
+	}
+	return text
+}
+
+func (out *capture) finish() string {
+	if len(out.pending) > 0 {
+		out.live(out.sanitize(out.pending) + "\n")
+	}
+	if out.truncated {
+		return out.sanitize(out.head) + "\n[output truncated]\n" + out.sanitize(out.tail)
+	}
+	return out.sanitize(append(out.head, out.tail...))
+}

@@ -47,8 +47,8 @@ func (run *Run) Start() error {
 	if err != nil {
 		return err
 	}
-	request.Tools = tools.Schemas()
-	request.Messages = []deepseek.Message{systemPrompt(run.Tools.Root.Name())}
+	request.Tools = run.Tools.Schemas()
+	request.Messages = []deepseek.Message{systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)}
 	run.request = request
 	run.started = time.Now()
 	run.stats.Model = run.Model
