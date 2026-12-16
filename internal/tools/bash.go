@@ -54,9 +54,8 @@ func (tools Registry) bash(ctx context.Context, arguments string) (string, error
 
 // Both new commands and servers pass through the same permission checks.
 func (tools Registry) runCommand(ctx context.Context, args bashArguments) (string, error) {
-	if args.ProcessID != "" {
-		return "", errors.New("run and start do not accept process_id")
-	}
+	// A stale model-supplied ID cannot select or replace a job. Only
+	// status/stop consume IDs; start always allocates a fresh session ID.
 	if strings.TrimSpace(args.Command) == "" || len(args.Command) > 8192 {
 		return "", errors.New("command must be nonempty and at most 8192 bytes")
 	}
@@ -109,12 +108,13 @@ func (tools Registry) authorize(ctx context.Context, args bashArguments) error {
 	if tools.Live != nil {
 		tools.Live(fmt.Sprintf("%q\n", label))
 	}
-	switch permissions.Check(args.Command, tools.AllowedCommands) {
+	decision, reason := permissions.Evaluate(args.Command, tools.AllowedCommands, tools.Shell.Name, tools.StrictShell)
+	switch decision {
 	case permissions.Deny:
-		return errors.New("command blocked by shell policy")
+		return fmt.Errorf("command blocked by shell policy: %s", reason)
 	case permissions.Ask:
 		if tools.Confirm == nil {
-			return errors.New("command requires approval; no prompt in headless mode")
+			return fmt.Errorf("command requires approval (%s); headless mode needs exact --allow-command at launch", reason)
 		}
 		approved, err := tools.Confirm(ctx, label)
 		if err != nil {

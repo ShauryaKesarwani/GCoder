@@ -75,6 +75,9 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 	} else {
 		fmt.Fprintln(progress, "shell:", shell.Name, "(foreground and background)")
 	}
+	if shell.Path != "" && !settings.StrictShell {
+		fmt.Fprintln(progress, "Project commands can run code automatically. Use --strict-shell for exact approvals.")
+	}
 	conversation := agent.Run{
 		Endpoint:           settings.URL + "/chat/completions",
 		RequireNativeCache: settings.Respan,
@@ -87,6 +90,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 		Tools: tools.Registry{
 			Root: root, Shell: shell, Timeout: settings.CommandTimeout,
 			AllowedCommands: settings.AllowedCommands,
+			StrictShell:     settings.StrictShell,
 			Clean:           log.Clean,
 			Live:            func(text string) { fmt.Fprint(progress, text) },
 		},

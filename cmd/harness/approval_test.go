@@ -25,7 +25,7 @@ func TestSessionApproval(t *testing.T) {
 		permissions.Check("go version && whoami", run.Tools.AllowedCommands) != permissions.Ask {
 		t.Fatal("approval was not exact")
 	}
-	if permissions.Check("go version", (&agent.Run{}).Tools.AllowedCommands) != permissions.Ask {
+	if decision, _ := permissions.Evaluate("go version", (&agent.Run{}).Tools.AllowedCommands, "Bash", true); decision != permissions.Ask {
 		t.Fatal("approval escaped its session")
 	}
 }

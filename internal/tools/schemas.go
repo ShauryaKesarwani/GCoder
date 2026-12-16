@@ -35,11 +35,18 @@ func (tools Registry) Schemas() []deepseek.Tool {
 	if tools.Shell.Path != "" {
 		description := fmt.Sprintf(`Use %s in the workspace. Commands may require approval.
 run (default): wait for command to finish. start: launch a server without & and return a process_id.
-Both require command. Choose a positive timeout in seconds (default and maximum %d).
+Both require command; omit process_id. Choose a positive timeout in seconds (default and maximum %d).
 Set a shorter timeout when appropriate. If a command needs more than this limit, ask the user to increase --command-timeout or COMMAND_TIMEOUT for a new session; do not bypass the limit.
 Only start accepts timeout 0 for services needed until stopped or session exit.
 status: inspect state and output. stop: terminate the job. Both take only operation and process_id.
 Use native tools for files.`, tools.Shell.Name, tools.Timeout/time.Second)
+		if tools.StrictShell {
+			description += "\nStrict shell: use exact preapproved commands for builds, tests and HTTP checks."
+		} else if tools.Shell.Name == "PowerShell" {
+			description += "\nUse simple commands and curl.exe for loopback HTTP. Compound PowerShell expressions may require approval."
+		} else {
+			description += "\nPrefer simple workspace-relative commands. Routine builds/tests, short sleeps, tail and loopback curl are automatic; complex shell syntax, installs and external URLs may need approval. Start servers via project runners without log redirects; status captures output. For readiness use curl -sS --retry 5 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' http://127.0.0.1:PORT/ then check job status on failure."
+		}
 		schemas = append(schemas, tool("bash", description, `{
 			"type":"object",
 			"properties":{

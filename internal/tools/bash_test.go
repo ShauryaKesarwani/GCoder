@@ -50,14 +50,14 @@ func TestBackgroundCommands(t *testing.T) {
 		`{"operation":"status","process_id":"job-1","command":"pwd"}`,
 		`{"operation":"stop","process_id":"job-1","timeout":1}`,
 		`{"operation":"stop","process_id":"1234"}`,
-		`{"operation":"run","process_id":"job-1","command":"pwd"}`,
 	} {
 		if _, err := registry.bash(ctx, args); err == nil {
 			t.Error(args)
 		}
 	}
 	for _, step := range []struct{ args, want string }{
-		{start, "process_id=job-1: started"},
+		{`{"operation":"run","process_id":"job-1","command":"pwd"}`, "exit status 0"},
+		{`{"operation":"start","process_id":"job-99","command":"sleep 30"}`, "process_id=job-1: started"},
 		{`{"operation":"status","process_id":"job-1"}`, "running"},
 		{`{"operation":"stop","process_id":"job-1"}`, "stopped"},
 		{`{"operation":"status","process_id":"job-1"}`, "stopped"},

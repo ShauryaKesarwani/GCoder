@@ -11,6 +11,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.10.1
 	github.com/erikgeiser/coninput v0.0.0-20211004153227-1c3628e74d0f
 	golang.org/x/sys v0.44.0
+	mvdan.cc/sh/v3 v3.12.0
 )
 
 require (
@@ -36,6 +37,6 @@ require (
 	github.com/yuin/goldmark v1.7.8 // indirect
 	github.com/yuin/goldmark-emoji v1.0.5 // indirect
 	golang.org/x/net v0.33.0 // indirect
-	golang.org/x/term v0.30.0 // indirect
+	golang.org/x/term v0.32.0 // indirect
 	golang.org/x/text v0.23.0 // indirect
 )

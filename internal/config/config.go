@@ -35,6 +35,7 @@ type Config struct {
 	Respan          bool
 	CommandTimeout  time.Duration
 	AllowedCommands []string
+	StrictShell     bool
 
 	URL            string
 	Key            string
@@ -79,6 +80,7 @@ func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (
 	file := flags.String("prompt-file", "", "task file")
 	flags.StringVar(&settings.URL, "base-url", RespanGateway, "OpenAI-compatible base URL, including /v1 if required")
 	flags.BoolVar(&settings.UI, "ui", false, "use the full-screen interactive terminal")
+	flags.BoolVar(&settings.StrictShell, "strict-shell", false, "require approval for project commands and local HTTP probes")
 	decisions := flags.String("decisions", "", "ask or auto (default: ask in chat, auto in one-shot)")
 	model := flags.String("model", deepseek.Model, "chat completion model ID")
 	flags.BoolVar(&settings.Paid, "allow-paid", false, "authorize live HTTPS requests for a one-shot task")

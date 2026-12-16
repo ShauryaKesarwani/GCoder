@@ -25,6 +25,7 @@ type Registry struct {
 	Outputs         *Outputs
 	Timeout         time.Duration
 	AllowedCommands []string
+	StrictShell     bool
 	Confirm         func(context.Context, string) (bool, error)
 	Ask             func(context.Context, Question) (string, error)
 	Clean           func(string) string

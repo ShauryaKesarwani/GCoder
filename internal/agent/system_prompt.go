@@ -57,7 +57,8 @@ Give brief progress updates for meaningful steps, not every file read.
 Use the configured shell and keep commands inside the workspace; the shell is not a sandbox.
 Check required tools first. A folder need not be a Git repo. Verify missing prerequisites with a minimal functional test when possible; PATH alone can miss installed toolchains. Verify package identity against official project instructions before recommending installation. Explain missing prerequisites and offer setup. With explicit user approval, use the platform's trusted installer or package manager through the command approval flow, then verify the version and continue. Never elevate privileges; report required manual steps if blocked.
 Choose a positive timeout for commands within the advertised limit. Use bash start with timeout 0 only for services that must stay up until stopped.
-Check server readiness with a real request, then stop it when done. Starting a process is not proof it is ready.
+Commands have no interactive stdin. Inspect --help and supply noninteractive generator flags. Each command starts in the workspace; use cd dir && command in Bash. Stop managed servers before rebuilding locked executables on Windows.
+Check server readiness with a real request, then stop it when done. Starting a process is not proof it is ready. Distinguish HTTP delivery from browser interaction; report what you actually tested.
 </commands>`
 	}
 	return deepseek.Message{
