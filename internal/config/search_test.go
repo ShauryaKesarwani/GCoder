@@ -6,6 +6,19 @@ import (
 	"testing"
 )
 
+func TestAutoSearch(t *testing.T) {
+	for _, tc := range []struct{ firecrawl, dedicated, want, key string }{
+		{"fire", "direct", "firecrawl", "fire"},
+		{"", "direct", "deepseek", "direct"},
+		{"", "", "keyless", ""},
+	} {
+		cfg := Config{URL: RespanGateway, Key: "model"}
+		if err := cfg.configureSearch("auto", tc.firecrawl, tc.dedicated, "legacy-model"); err != nil || cfg.SearchProvider != tc.want || cfg.SearchKey != tc.key {
+			t.Fatalf("wrong auto selection: %s, %v", cfg.SearchProvider, err)
+		}
+	}
+}
+
 func TestSearchSwitch(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("HOME", t.TempDir())

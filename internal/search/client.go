@@ -30,6 +30,8 @@ type client struct {
 
 func New(name, key string) (Provider, error) {
 	switch name {
+	case "keyless":
+		return keyless{}, nil
 	case "firecrawl":
 		return firecrawl{client{"https://api.firecrawl.dev/v2", key}}, nil
 	case "deepseek":

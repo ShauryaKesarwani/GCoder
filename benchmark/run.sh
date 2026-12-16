@@ -35,8 +35,8 @@ allowed=()
 while IFS= read -r command; do
   allowed+=(--allow-command "$command")
 done < "$here/commands.txt"
-# Ignore the launch-directory .env and disable external search for this run.
-export SEARCH_PROVIDER=off
+# Ignore the launch-directory .env. Allow web tools without a second paid key.
+export SEARCH_PROVIDER=keyless
 exec "$here/../harness" run "$project" --env-file /dev/null --allow-paid \
   --base-url "$url" --model "$model" --thinking auto --decisions auto \
   --command-timeout 30m --max-turns 60 --budget-usd 5 "${allowed[@]}" \

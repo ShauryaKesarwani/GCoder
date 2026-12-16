@@ -100,6 +100,9 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 		}
 		conversation.Tools.Web = &tools.Web{Provider: provider, Name: settings.SearchProvider, Budget: ledger, Log: log}
 		fmt.Fprintln(progress, "web:", settings.SearchProvider)
+		if settings.SearchProvider == "keyless" {
+			fmt.Fprintln(progress, search.KeylessNotice)
+		}
 	}
 	if settings.Interactive {
 		fmt.Fprintln(progress, "workspace:", settings.Workspace)

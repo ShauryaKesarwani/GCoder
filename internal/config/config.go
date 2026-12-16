@@ -310,7 +310,19 @@ func (settings *Config) configureEndpoint(base, key, legacyKey string) error {
 
 func (settings *Config) configureSearch(provider, firecrawl, searchKey, deepseekKey string) error {
 	settings.SearchProvider = strings.ToLower(strings.TrimSpace(provider))
+	if settings.SearchProvider == "auto" {
+		switch {
+		case firecrawl != "":
+			settings.SearchProvider = "firecrawl"
+		case searchKey != "":
+			settings.SearchProvider = "deepseek"
+		default:
+			settings.SearchProvider = "keyless"
+		}
+	}
 	switch settings.SearchProvider {
+	case "keyless":
+		// No model or search credential is sent.
 	case "", "off":
 		settings.SearchProvider = ""
 	case "firecrawl":
@@ -332,7 +344,7 @@ func (settings *Config) configureSearch(provider, firecrawl, searchKey, deepseek
 		}
 		settings.SearchKey = searchKey
 	default:
-		return errors.New("SEARCH_PROVIDER must be off, firecrawl or deepseek")
+		return errors.New("SEARCH_PROVIDER must be off, auto, keyless, firecrawl or deepseek")
 	}
 	return nil
 }

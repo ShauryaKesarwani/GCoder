@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gcoder/internal/agent"
+	"gcoder/internal/search"
 	"gcoder/internal/tools"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -118,6 +119,9 @@ func newTUI(run *agent.Run) *tuiModel {
 	m := &tuiModel{run: run, started: time.Now(), input: input, view: viewport.New(0, 0),
 		spin: spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(tuiAccent))}
 	m.history.add("GCoder", fmt.Sprintf("%d calls per prompt · /help for commands · Ctrl+C exits", run.MaxTurns))
+	if run.Tools.Web != nil && run.Tools.Web.Name == "keyless" {
+		m.history.add("Web", search.KeylessNotice)
+	}
 	m.resize(80, 24)
 	return m
 }
