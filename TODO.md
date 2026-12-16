@@ -20,10 +20,15 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] One FreeInference `deepseek-v4-flash` smoke request via Go provider: valid read call, SDK decoded same response locally. This was not an official benchmark run.
 
 ## Stage 2 — Workspace and CLI
-- [ ] Read the target workspace's `AGENTS.md` at conversation startup and include its instructions in the initial model context, with rooted/bounded reads and a stable session prefix.
+- [x] Read root `AGENTS.md` once at startup with rooted, bounded access and a stable session prefix.
+- [x] Select projects via `run PATH`, `--workspace` or `WORKSPACE`, and trusted settings via `--env-file` or `GCODER_ENV_FILE`; tested from outside the project.
+- [x] Default to 60 model calls per prompt, reset on follow-up, preserve cumulative spending, context, history and counters. Verify small windows and call-limit recovery.
+- [x] Number chat turns; add `/help`, `/session`, `/skills`, `/todos`, `/exit`. Verify private transcript, usage, todo snapshots and summaries on Linux.
+- [x] Add [progression log](docs/progression.md), photo guide, feature highlights and expanded usage examples.
 - [x] Default to a rooted `./work` directory and keep `--workspace` available.
 - [x] Plain `./harness run` conversation: follow-ups, visible replies and tools, Ctrl+C/EOF, one summary.
 - [x] Verify rebuilt CLI on Linux with a local mock: terminal, cancellation during a request, `--prompt`, `--prompt-file` and multiline piped stdin.
+- [x] Live FreeInference smoke test: project rules, on-demand skill, native navigation, todo updates, local commands, follow-up and private logs. [Run details](docs/progression.md).
 - [x] Update README and `docs/personal_docs/code-map.md` with current commands and the two loops.
 
 ## Stage 3 — Foreground shell and permissions
@@ -47,6 +52,7 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] Implement `web_search` and `web_fetch` with explicit Firecrawl / standalone DeepSeek / off selection. No automatic fallback or native multi-step requests.
 - [x] Check Firecrawl credit availability and reserve standalone DeepSeek charges in the persistent ledger. Test input rejection, key isolation, switching and budget refusal.
 - [x] Verify live FreeInference + Firecrawl search and fetch, citations, stable prefix and sanitized logs. Three Firecrawl credits used.
+- [x] Resolve DeepSeek search key overrides and fallback, reject missing credentials at startup and document PowerShell setup.
 - [ ] Verify direct DeepSeek Search/Fetch with authorized credentials and reconcile actual charges.
 
 ## Stage 6 — Benchmark preparation and offline rehearsal
@@ -81,8 +87,8 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 ## Stage 10 — Parallel improvements, time permitting
 
-- [ ] Native `grep`, `find`, `ls`: rooted paths, deterministic order, bounded output, exclusions, regex/glob docs and symlink tests.
-- [ ] Structured todo tool: stable IDs, atomic updates, progress events and summary counts. A completed todo is not proof of verification.
+- [x] Native `grep`, `find`, `ls`, `stat`: rooted paths, deterministic order, bounded output, exclusions, regex/glob docs and symlink tests.
+- [x] Structured todo tool: per-prompt seed, stable IDs, atomic updates, progress events and summary counts. A completed todo is not proof of verification.
 - [ ] GitHub Actions build/test matrix for Linux, macOS and Windows. Run native macOS and Windows shell tests including cancellation, Git Bash selection and PowerShell fallback.
 - [ ] Improve progress callbacks and display per-call usage, cache, time and verification results; keep terminal output out of model history.
 
@@ -92,11 +98,11 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [ ] At new-session/project setup, ask whether the harness should make decisions on the user's behalf or keep the user involved. Honor that preference without bypassing permissions or budget limits.
 - [ ] Conservative persistent user memory, inspired by Hermes: retain useful preferences across sessions through small, evidence-backed updates, not aggressive inferences or sudden changes. Let the user inspect, correct and forget stored preferences; never store secrets.
 - [ ] Harness-specific metrics tool: let the user ask the agent to check and report actual session metrics (tokens, cache hit rate, calls/turns, tools, time and cost). Read authoritative harness counters, distinguish unknown/estimated values, and never invent metrics.
-- [ ] On-demand skills: discover project `.agents/skills/`, global `~/.agents/skills/` (resolved with `os.UserHomeDir()`), and preincluded harness skills. Support explicitly configured extra roots for other tool conventions; proposed duplicate-name precedence: project > global > bundled.
-- [ ] Extend prompt assembly with bounded, source-labelled project instructions and a metadata-only skill catalog once their loaders exist. Define nested instruction scope and precedence; append later discoveries/updates without rewriting prior messages. Keep the initial environment snapshot and ordered tool schemas stable; avoid copying model-specific prompts or claiming unavailable capabilities.
-- [ ] Parse `SKILL.md` name/description into a stable startup catalog; use `load_skill` to append full instructions only when needed. Bound reads and keep referenced files inside authorized skill roots. Skills do not automatically install tools, provide credentials or grant permissions.
+- [x] Project and global `.agents/skills/` discovery, project precedence and standalone `SKILLS.md`. Stable, source-labelled project instructions and metadata-only catalog.
+- [x] Parse `SKILL.md` name/description; `load_skill` reads bodies and rooted package references on demand. Skills do not grant permissions.
+- [ ] Consider bundled and explicitly configured extra skill roots, nested instruction scopes and append-only discovery of later instructions.
 - [ ] Consider bundled browser, Firecrawl and Rust/Loco skills. Keep browser/search execution in real tool implementations; skills explain how to use them and must not bypass provider selection, permissions or budget checks.
-- [ ] Rich terminal UI. Consider session resume and context compaction only after measuring cache impact.
+- [ ] Rich terminal UI. Design explicit session resume using validated history and tool-call groups; redacted logs alone are not exact provider state.
 - [ ] When implementing compaction, place a compacted summary block immediately after the system prompt. Preserve necessary decisions, progress and unresolved work; strip or remove older tool outputs according to relevance. Keep retained tool-call/result groups protocol-valid, retain original history in private logs, and measure/document the cache-prefix reset caused by compaction.
 - [ ] Revisit runtime subagents, parallel tool execution and stronger sandboxing separately. Keep the benchmark loop sequential.
 
@@ -110,7 +116,7 @@ Use separate branches/worktrees and mock APIs. One integrator owns shared files.
 | A — processes | Stage 10 | Native macOS/Windows lifecycle tests for `internal/process/` |
 | B — search | Stage 5 | `internal/provider/deepseek/`, `internal/metrics/`, search fixtures and cost-bound findings |
 | C — validation | Stage 6 | External prompt, preflight, verifier and local server fixtures; agree on policy needs with integrator |
-| D — optional | Stage 10 | Pick one: native navigation tools in new files, or CI workflows |
+| D — optional | Stage 10 | Cross-platform CI workflows |
 | Integrator | Throughout | CLI/config, agent loop, tool schemas/dispatch, permissions, README and this checklist |
 
 Before merging, agree on the tool/usage interfaces. Each owner runs focused

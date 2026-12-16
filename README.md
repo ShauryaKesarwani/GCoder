@@ -1,9 +1,18 @@
 # GCoder
 
 Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
-DeepSeek Flash is the default and the required benchmark model. The first working stage
-supports `read`, `write`, `edit`, foreground/background `bash` and optional
-`web_search` and `web_fetch`. See [TODO.md](TODO.md) for delivery gates.
+DeepSeek Flash is the default and the required benchmark model.
+
+### Features at a glance
+
+- **Explore and edit:** rooted `ls`, `find`, `grep`, `stat`, `read`, `write` and `edit`. [Examples](#exploring-a-project)
+- **Plan and follow up:** automatic prompt todos, project instructions and on-demand skills. [Project setup](#project-instructions-and-skills)
+- **Run and verify:** shell permissions, timeouts and managed [background servers](#try-a-background-server).
+- **Research:** switch between Firecrawl and DeepSeek with [one setting](#switching-web-providers).
+- **Measure:** private [session records](#session-records), cache accounting and a persistent DeepSeek budget.
+
+See the [build log and screenshots guide](docs/progression.md) for the story,
+or [TODO.md](TODO.md) for delivery gates.
 
 New to the codebase? See the [file-by-file guide](docs/personal_docs/code-map.md).
 The [search notes](docs/personal_docs/search.md) cover provider APIs and pricing.
@@ -34,13 +43,78 @@ You> Change the greeting to Hello, world!
   sends nothing. A live request can incur charges.
 - Each complete model reply and tool status appears as it arrives. There is
   no token streaming. When the model stops requesting tools, `You>` returns.
-- Follow-ups share the same history and `--max-turns` limit. One model response
-  is one turn. **Ctrl+C** cancels and exits; **Ctrl+D** exits at an empty prompt
+- Each **Turn** is a user prompt. `[2/60]` means the second model call for this
+  prompt. `--max-turns` resets on every follow-up. History, context, jobs and
+  spending remain session-wide. Reaching the call limit stops jobs and returns
+  to the interactive prompt; one-shot mode exits nonzero. Context exhaustion
+  stops the session. **Ctrl+C** cancels and exits; **Ctrl+D** exits at an empty prompt
   on Unix. The session summary is written once on exit.
 - `./work` is created relative to the launch directory if missing. Existing files
   are kept. `read`, `write` and `edit` are rooted there, so `hello.py` means
   `./work/hello.py`. Use `--workspace ./another-project` to select an existing
   directory explicitly. `--workspace .` grants access to the launch directory.
+- `/help`, `/todos`, `/skills`, `/session` and `/exit` work locally without
+  consuming model calls or starting new todos.
+
+### Open an existing project from anywhere
+
+```sh
+./harness run ./work/notes
+./harness run --workspace "/home/me/My Project"
+```
+
+For a reusable command, run `go install ./cmd/harness` from this repository.
+Put Go's `GOBIN` (normally `$(go env GOPATH)/bin`) on your `PATH`. With the
+configuration in a trusted file outside the project:
+
+```sh
+export GCODER_ENV_FILE="$HOME/.gcoder/harness.env"
+harness run .                          # current project
+harness run "$HOME/projects/notes"     # another existing directory
+```
+
+`--env-file /absolute/path/to/.env` overrides `GCODER_ENV_FILE`. Without
+either, GCoder reads `.env` from the **launch** directory. Selecting a different
+project never loads its `.env` automatically. Relative paths resolve from
+the launch directory. A positional path or `--workspace` overrides `WORKSPACE`
+in the environment or config file. Only the default `./work` is auto-created.
+
+### Windows (PowerShell)
+
+Install [Go 1.25+](https://go.dev/dl/) and preferably the full
+[Git for Windows](https://git-scm.com/download/win) package. Reopen PowerShell
+in the repository root. WSL is not required.
+
+```powershell
+go version
+go build -o harness.exe ./cmd/harness
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+```
+
+Save your [model settings](#selecting-a-model) and optional
+[search settings](#switching-web-providers), then start the CLI:
+
+```powershell
+.\harness.exe run
+```
+
+From another directory, pass the executable, project and config paths:
+
+```powershell
+& "C:\Tools\GCoder\harness.exe" run "C:\Projects\My App" --env-file "C:\Tools\GCoder\.env"
+```
+
+GCoder creates `.\work` by default. Press Ctrl+C to exit. For a single
+live task in an existing directory, quote paths that contain spaces:
+
+```powershell
+.\harness.exe run --workspace "C:\Projects\My App" --allow-paid --prompt "Read README.md and summarize it."
+```
+
+Check the startup `shell:` line. The agent prefers Git Bash even when you
+launch from PowerShell. If Git Bash is unavailable, it uses PowerShell 7 or
+Windows PowerShell. Windows amd64 has been cross-built; native tests are pending.
 
 ### One task, then exit
 
@@ -56,6 +130,74 @@ echo "Read hello.py" | ./harness run --allow-paid
 The final answer goes to stdout; progress, session path and summary go to
 stderr. A completed answer exits 0; failure or a limit before completion exits
 nonzero. A model answer is not independent verification. See `./harness run -h`.
+
+## Exploring a project
+
+Ask `Find Rust controllers and show where create_note is defined.` The agent
+can request these native operations without starting a shell:
+
+```text
+ls    {"path":"src"}
+find  {"pattern":"**/*controller*.rs"}
+grep  {"pattern":"fn create_note","literal":true,"glob":"*.rs","context":2}
+stat  {"path":"src/main.rs"}
+```
+
+`ls` lists one level; `stat` reports directory or file size. `grep` uses Go
+regular expressions by default, with `literal`, `ignoreCase` and 0–20 context
+lines. Matching lines have `file:line:` prefixes. Globs without `/` match
+basenames; `**` matches zero or more directory levels. `path` defaults to `.`
+for listing/search and `limit` caps results (1–1000). Recursive traversal skips
+symlinks, protected files, common build/cache and dependency directories such
+as `target` and `node_modules`. It does not interpret `.gitignore`.
+
+## Project instructions and skills
+
+Put workspace-wide instructions in the selected project's `AGENTS.md`
+(`agents.md` also works). The root file is read once, bounded to 16 KiB, and
+included in the stable startup prompt. Nested instructions are not auto-loaded.
+Restart after changing instructions or the skill catalog.
+
+For one quick guide, put plain Markdown in `SKILLS.md` or `skills.md` at
+the workspace root. Its default name is `skills`. For reusable named skills
+create `.agents/skills/review/SKILL.md`, for example:
+
+```markdown
+---
+name: review
+description: Check a focused code change and its tests.
+---
+Read the relevant tests, check edge cases, and report evidence.
+```
+
+Project skills win over matching names under `~/.agents/skills/`. `/skills`
+shows the frozen catalog. Only names, sources and descriptions are included
+initially. The model calls `load_skill` with `{"name":"review"}` for the body
+or adds `"path":"references/checks.md"` for a packaged reference. Loading
+text grants no extra permissions.
+
+Every submitted prompt seeds an `in_progress` item. A simple seed tracks
+**reply delivery** and closes when answered. If the agent edits the list,
+it owns completion explicitly. `todo {}` lists items; `{"items":[{"text":"Run tests","status":"pending"}]}`
+adds a step and `{"items":[{"id":2,"status":"completed"}]}` updates it.
+Invalid batches change nothing. `/todos` shows the same progress locally.
+Completion is a progress report, not proof of verification.
+
+## Session records
+
+Use `/session` or the startup path. Each run gets its own directory under
+`STATE_DIR` (default `~/.gcoder`; loopback runs use `mock/`). For a prompt
+that reaches the model, look for:
+
+- `history.jsonl`: one sanitized message per line in conversation order.
+- `session.jsonl`: sanitized HTTP requests, replies and local tool results.
+- `usage.jsonl`: per-call usage, prompt number, call number, timing and pricing.
+- `todos.jsonl`: progress snapshots; `web.jsonl` appears if web tools run.
+- `summary.json`: totals, workspace, start time and stop reason on orderly exit.
+
+Follow-ups in a running session use in-memory history. The files survive exit
+for inspection and future resume work. There is no `--resume` yet: provider
+reasoning is omitted or redacted and the files aren't exact replay snapshots.
 
 ## Switching web providers
 
@@ -251,13 +393,18 @@ The SDK adapter is scoped to one assistant tool batch.
 - Flags override environment, then simple `KEY=value` entries from `.env` in
   the launch directory. See `.env.example`. Mock mode uses numeric loopback
   HTTP only and sends no auth header.
-- Default model `deepseek-flash`, 80 turns, 8,192 output tokens per call,
+- Default model `deepseek-flash`, 60 model calls **per prompt**, up to 8,192 output tokens per call,
   five-minute HTTP timeout. `--thinking auto` uses `high` for Flash and omits
   reasoning options for other models. Explicit `low`, `high` or `max` sends
   `reasoning_effort`. `none` disables [Flash thinking](https://api-docs.deepseek.com/guides/thinking_mode/)
   and omits reasoning options elsewhere. Stable system message and ordered
-  schemas; append-only messages. Stop conservatively using encoded request
-  bytes plus framing slack against the 1M context window.
+  schemas; append-only messages. `--context-limit` / `CONTEXT_LIMIT` sets
+  the token window (maximum 1M). Exact `gpt-4o` and `gpt-4o-mini` IDs default
+  to 128K; other IDs default to 1M. Set this explicitly for smaller models.
+  The estimate uses encoded bytes, a discount for fixed English schemas,
+  framing slack and prior reported usage. It is not a tokenizer. GCoder shrinks
+  the response allowance and stops before calling when fewer than 256 estimated
+  tokens remain. It never silently rewrites history.
 - Use relative paths with `/`. Native tools use `os.Root`, reject symlinks,
   `.git` and real `.env` paths, and handle text up to 1 MiB. Reads default to
   200 lines; tool output is capped at 16 KiB. Edits take one unique

@@ -43,11 +43,14 @@ file contains tests, not code executed by the normal CLI.
   ordered tool results, denied file access, logs and stable request history.
 - `cmd/harness/terminal.go` and `terminal_test.go`: read one prompt, display
   the answer, repeat with the same history, and finish on Ctrl+C or EOF.
+  `/help`, `/todos`, `/session`, `/skills` and `/exit` stay local.
 - `internal/config/config.go`: reads simple `.env` entries, environment and CLI
   flags; selects the task source; validates model, thinking, budget, endpoint
   authorization and private state location. Live one-shot tasks require
   `--allow-paid`. Terminal input uses the configured endpoint directly.
-  File tools default to `./work`, not the source repository.
+  `run PATH` and `--workspace` select an existing project. `WORKSPACE`
+  overrides the `./work` default. `--env-file` selects a trusted file even
+  outside the launch directory.
 - `internal/config/config_test.go`: checks rejection of unauthorized endpoints
   and invalid budget settings.
 
@@ -58,8 +61,9 @@ file contains tests, not code executed by the normal CLI.
   `Execute` is the one-shot shortcut for Start → Ask → Finish.
 - `internal/agent/system_prompt.go`: the instructions sent to the model once
   at the start of the history. Edit this file to change agent behavior.
-- `internal/agent/loop.go`: `Ask` appends a user message, calls the model,
-  and returns on a valid reply without tool calls.
+- `internal/agent/loop.go`: `Ask` seeds a todo, resets the per-prompt call
+  counter and appends a user message. It returns on a valid reply without
+  tool calls. `appendMessage` keeps an ordered sanitized transcript.
 - `internal/agent/execute_tools.go`: executes each tool batch sequentially and
   appends a result for every call, including failures.
 - `internal/agent/summary.go`: `Finish` prints and saves cumulative statistics.
@@ -85,7 +89,15 @@ file contains tests, not code executed by the normal CLI.
 
 ## Tools and filesystem safety
 
-- `internal/tools/schemas.go`: stable list of file, shell and optional web tools.
+- `internal/tools/schemas.go`: stable ordered tool definitions. Only available
+  shell, web and skill capabilities are advertised.
+- `internal/tools/navigation.go`: `ls`, `stat`, `find` and `grep` share rooted
+  traversal and exclusions. `navigation_match.go` implements `**` and matching
+  lines with context, without starting a subprocess.
+- `internal/tools/guidance.go`: loads the workspace `AGENTS.md`, freezes a
+  catalog of project/global skills and reads selected bodies on demand.
+- `internal/tools/todo.go`: one list per session. New prompts append IDs.
+  Updates validate against a copy before replacing the current list.
 - `internal/tools/web.go`: validates queries and URLs, caps calls, accounts for
   DeepSeek charges and returns bounded results.
 - `internal/search/client.go`: provider interface, normalized result and HTTP handling.
@@ -110,6 +122,31 @@ file contains tests, not code executed by the normal CLI.
 5. `internal/agent/execute_tools.go` appends diagnostics even after a failed
    command, so the model can correct a mistake on the next turn.
 
+## Follow one prompt: “Check the inventory”
+
+1. `Run.Start` in `conversation.go` creates a single `Todos` object and a
+   `Guidance` catalog. The registry holds pointers, so every tool call sees
+   the same objects. `AGENTS.md` goes into the startup prompt. A skill's
+   **description** goes there too, but its instructions wait for `load_skill`.
+2. `chat` in `cmd/harness/terminal.go` checks the input first. `/todos`
+   prints `Todos.Display()` and goes straight back to reading input. A normal
+   prompt reaches `Run.Ask`, which calls `Begin` to create task #1.
+3. When the model calls `todo`, `executeTools` passes its JSON through
+   `Registry.Run` in `dispatch.go` to `Todos.Run` in `todo.go`.
+   `{}` lists. `{"items":[{"text":"Verify size","status":"pending"}]}`
+   adds #2. `{"items":[{"id":2,"status":"completed"}]}` changes #2.
+   GCoder assigns IDs. `next[id-1]` converts a one-based ID into a zero-based
+   slice index. Edits apply to a copy, so a bad second edit can't leave the
+   first half of a batch saved.
+4. `saveTodos` writes the list to `todos.jsonl` and updates summary counts.
+   The tool result goes back to the model. When an answer arrives,
+   `FinishReply` closes only a simple seed. If the model edited the list,
+   it must mark the tasks complete itself.
+
+To add a **local** command, extend the switch in `chat` and update `/help`.
+Use `continue` to avoid calling the model. To add a **model** tool, register
+its schema in `schemas.go` and its handler in `dispatch.go`.
+
 ## Why a server needs a different wait
 
 Think of Python's `subprocess.run()` versus `subprocess.Popen()`. Both start
@@ -128,8 +165,7 @@ a process. The difference is when the caller gets control back.
 - `internal/agent/conversation.go` creates one job list per session.
   `internal/agent/summary.go` calls `StopAll` on exit, including failures.
 
-Native file tools are rooted. Shell commands are not sandboxed. Native
-grep/find/ls and todo are pending.
+Native file tools are rooted. Shell commands are not sandboxed.
 
 ## Budget, metrics and logs
 
@@ -150,8 +186,10 @@ Runtime artifacts live outside the target workspace:
 - `~/.gcoder/lock/`: prevents concurrent paid runs sharing that ledger.
 - `STATE_DIR/run-*/`: paid session artifacts; defaults under `~/.gcoder`.
 - `STATE_DIR/mock/run-*/`: mock session artifacts.
-- Each run has `session.jsonl` (sanitized requests/replies/tool results),
-  `usage.jsonl` (per-call accounting), and `summary.json` (aggregate outcome).
+- `history.jsonl` (one message per line), `session.jsonl` (sanitized HTTP
+  requests/replies/tool results), `todos.jsonl` (snapshots), `usage.jsonl`
+  (per-call accounting), `web.jsonl` (when used) and `summary.json` (aggregate
+  outcome). These support inspection; restoring a session is future work.
 
 ## Optional SDK experiments
 
@@ -187,5 +225,6 @@ appends their results → repeats.
 
 If the assistant returns a final answer without local tool calls, the question
 finishes. Terminal mode waits for another question. One-shot mode exits.
-Interrupts, invalid replies, budget/context/turn limits and repetition
-can terminate it earlier. The final summary records the reason.
+The per-question call cap returns control to the terminal; a follow-up
+receives a fresh allowance. Context and spend remain cumulative. Interrupts,
+invalid replies, budget/context limits and repetition can end the session.
