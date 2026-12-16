@@ -56,9 +56,11 @@ with model, modes, elapsed time, requests, tokens, context percentage and cache 
 
 ## Evidence and next steps
 
-* **Platforms:** Linux runtime tested. Windows tested by the developer on the
-  earlier CLI; current UI cross-built for Windows amd64 and macOS arm64.
-  Native macOS untested. Windows prefers Git Bash and falls back to PowerShell.
+* **Platforms:** Rust compilation and execution verified through GCoder on
+  Linux ARM64 and Windows x64 (Visual Studio 2022 Community). Linux and macOS
+  discover Cargo and Homebrew paths without shell profiles. macOS Intel and
+  Apple Silicon cross-built; native macOS untested. Windows prefers Git Bash
+  and falls back to PowerShell.
 * **Development:** [FreeInference smoke test](progression.md) and offline
   recovery/HTTP rehearsal. No official benchmark result yet.
 * **[Benchmark](benchmark.md):** cold Respan DeepSeek Flash run, $5 final-run

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -32,18 +33,36 @@ func executable(name string) string {
 	return path
 }
 
-func Runtimes() []string {
+// Describe the same PATH the tool runner uses, without modifying GCoder's
+// own environment or launching a shell to source a user's startup scripts.
+func (shell Shell) lookup(name string) string {
+	for _, entry := range shell.buildEnv {
+		if path, ok := strings.CutPrefix(entry, "PATH="); ok {
+			for _, dir := range filepath.SplitList(path) {
+				if filepath.IsAbs(dir) {
+					if found := executable(filepath.Join(dir, name)); found != "" {
+						return found
+					}
+				}
+			}
+			return ""
+		}
+	}
+	return executable(name)
+}
+
+func (shell Shell) Runtimes() []string {
 	var names []string
-	for _, name := range []string{"git", "go", "cargo", "rustc", "rustup", "loco", "python3", "python", "node", "npm", "curl", "winget", "brew", "apt-get", "dnf", "pacman"} {
-		if executable(name) != "" {
+	for _, name := range []string{"git", "go", "cargo", "rustc", "rustup", "loco", "cc", "pkg-config", "sqlite3", "python3", "python", "node", "npm", "curl", "winget", "brew", "apt-get", "dnf", "pacman"} {
+		if shell.lookup(name) != "" {
 			names = append(names, name)
 		}
 	}
 	return names
 }
 
-func GitAdvice() string {
-	if executable("git") != "" {
+func (shell Shell) GitAdvice() string {
+	if shell.lookup("git") != "" {
 		return ""
 	}
 	if runtime.GOOS == "windows" {

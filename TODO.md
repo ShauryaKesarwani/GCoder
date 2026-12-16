@@ -68,7 +68,8 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] Pi-inspired adaptive summary allowance, larger digest, reserve-based trigger, focused `/compact` and long-summary retention.
 - [~] [Native Windows prompts](docs/windows-test.md): Git Bash, resume and interactive questions confirmed. Recheck x64 Rust linking, controls, compaction and cleanup.
 - [x] Add Windows x64 MSVC and SDK discovery and preserve build environment; fixture-test VS 2022 Community layout and x86 mismatch.
-- [~] Native x64 prompt confirmed Microsoft compiler and linker, but not Rust on PATH. Test combined Cargo/MSVC child environment on Windows.
+- [x] User verified Windows x64 Cargo build and execution with Visual Studio 2022 Community and MSVC link.exe.
+- [x] Linux/macOS Cargo, Homebrew and SDK path handling. Linux ARM64 real offline Cargo build via mock model with `/usr/bin:/bin` launch PATH. macOS amd64/arm64 cross-built; native test pending.
 - [x] Prompt history, chat-only `/revert [n]`, agent label color, context percentage and scrolling during decisions.
 - [x] Full-screen composer grows from 3 to 7 rows with borders. Single prompt, Shift+Enter, Ctrl+↑/↓ and idle Tab thinking changes.
 - [x] Cap long tool previews, retain session-private output references and recover evidence after compaction. Test ID paging, search, cleanup and mixed question batches.

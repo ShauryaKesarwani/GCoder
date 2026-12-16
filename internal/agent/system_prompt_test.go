@@ -3,10 +3,12 @@ package agent
 import (
 	"strings"
 	"testing"
+
+	"gcoder/internal/process"
 )
 
 func TestSystemPromptLayers(t *testing.T) {
-	message := systemPrompt("/workspace", "Bash")
+	message := systemPrompt("/workspace", process.Shell{Name: "Bash"})
 	if message.Role != "system" {
 		t.Fatalf("role = %q", message.Role)
 	}
@@ -28,13 +30,13 @@ func TestSystemPromptLayers(t *testing.T) {
 			t.Errorf("missing guidance: %s", text)
 		}
 	}
-	if again := systemPrompt("/workspace", "Bash"); again.Content != message.Content {
+	if again := systemPrompt("/workspace", process.Shell{Name: "Bash"}); again.Content != message.Content {
 		t.Fatal("unchanged environment produced different prompt")
 	}
 }
 
 func TestSystemPromptWithoutShell(t *testing.T) {
-	message := systemPrompt("/workspace", "")
+	message := systemPrompt("/workspace", process.Shell{})
 	if !strings.Contains(message.Content, "Shell: unavailable.") {
 		t.Fatal("missing unavailable shell notice")
 	}

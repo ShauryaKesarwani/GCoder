@@ -2,7 +2,7 @@
 # Linux: preview prerequisites by default. A live launch must be explicit.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-export PATH="$here:$HOME/.cargo/bin:$PATH"
+export PATH="$here:$PATH:${CARGO_HOME:-$HOME/.cargo}/bin:$HOME/.local/bin${CARGO_INSTALL_ROOT:+:$CARGO_INSTALL_ROOT/bin}:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin"
 failed=0
 for bin in rustc cargo rustfmt loco git curl python3 cc; do
   if command -v "$bin" >/dev/null; then

@@ -65,7 +65,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 	if shell.Toolchain != "" {
 		fmt.Fprintln(progress, log.Clean(shell.Toolchain))
 	}
-	if advice := process.GitAdvice(); advice != "" {
+	if advice := shell.GitAdvice(); advice != "" {
 		fmt.Fprintln(progress, advice)
 	}
 	if shell.Path == "" {

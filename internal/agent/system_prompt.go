@@ -10,7 +10,8 @@ import (
 )
 
 // Project guidance from the selected workspace is appended once at startup.
-func systemPrompt(workspace, shell string) deepseek.Message {
+func systemPrompt(workspace string, tools process.Shell) deepseek.Message {
+	shell := tools.Name
 	if shell == "" {
 		shell = "unavailable"
 	}
@@ -65,7 +66,7 @@ Check server readiness with a real request, then stop it when done. Starting a p
 
 <environment>
 OS: %s. Workspace: %s. Shell: %s. Available programs: %s.
-Program discovery checks PATH availability, not versions, correctness or permission to execute.
-</environment>`, runtime.GOOS, workspace, shell, strings.Join(process.Runtimes(), ", ")),
+Program discovery checks the initial child PATH, not versions, correctness or permission to execute. Recheck tools after approved setup.
+</environment>`, runtime.GOOS, workspace, shell, strings.Join(tools.Runtimes(), ", ")),
 	}
 }

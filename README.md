@@ -117,6 +117,19 @@ The model sees available runtimes and package managers. For a missing dependency
 it can propose installation, request permission for the exact shell command and
 verify the result. Privileged setup may require a manual step.
 
+### Linux and macOS tool discovery
+
+GCoder starts non-login Bash without sourcing shell profiles. It keeps absolute
+PATH entries in order, then checks `$CARGO_HOME/bin` (default `~/.cargo/bin`),
+`~/.local/bin`, an absolute `$CARGO_INSTALL_ROOT/bin`, standard Homebrew paths
+and system bin directories. These child-only paths include install destinations
+even before they exist, so a new CLI can be used on the next tool call.
+For a custom install, export its bin directory on PATH before starting GCoder.
+macOS also passes through `DEVELOPER_DIR`, `SDKROOT` and `MACOSX_DEPLOYMENT_TARGET`.
+On either platform, verify a small `cargo run --offline` before recommending
+new compiler tools. On macOS check `xcode-select -p` and `xcrun --find clang`
+if linking fails. Installation commands use the regular shell approval flow.
+
 ### Windows (PowerShell)
 
 Install [Go 1.25+](https://go.dev/dl/) and preferably the full

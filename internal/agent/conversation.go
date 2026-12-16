@@ -98,7 +98,7 @@ func (run *Run) Start() error {
 		run.Tools.Ask = nil
 	}
 	request.Tools = run.Tools.Schemas()
-	system := systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)
+	system := systemPrompt(run.Tools.Root.Name(), run.Tools.Shell)
 	if run.Tools.Shell.Toolchain != "" {
 		system.Content += "\nWindows build environment: " + run.Log.Clean(run.Tools.Shell.Toolchain)
 	}

@@ -7,10 +7,58 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestUnixToolPath(t *testing.T) {
+	for _, platform := range []string{"linux", "darwin"} {
+		t.Run(platform, func(t *testing.T) {
+			home := t.TempDir()
+			cargo := filepath.Join(home, ".cargo")
+			if platform == "darwin" {
+				cargo = filepath.Join(home, "Custom Cargo")
+			}
+			t.Setenv("HOME", home)
+			t.Setenv("CARGO_HOME", "")
+			if platform == "darwin" {
+				t.Setenv("CARGO_HOME", cargo)
+			}
+			t.Setenv("CARGO_INSTALL_ROOT", filepath.Join(home, "install root"))
+			t.Setenv("PATH", "relative::/usr/bin:/bin")
+			t.Setenv("SDKROOT", "/example/sdk")
+			makeTool := func(dir, name string) {
+				bin := filepath.Join(dir, "bin")
+				if err := os.MkdirAll(bin, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\necho "+name+"-fixture\n"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			makeTool(cargo, "cargo")
+			shell := Shell{Name: "Bash", Path: "/bin/bash", buildEnv: unixBuildEnv(platform)}
+			if !slices.Contains(shell.Runtimes(), "cargo") || shell.lookup("cargo") != filepath.Join(cargo, "bin", "cargo") {
+				t.Fatal("missing Cargo in startup environment")
+			}
+			// Simulate a user-approved installation after shell discovery.
+			makeTool(os.Getenv("CARGO_INSTALL_ROOT"), "gcoder-demo")
+			out, err := shell.Run(t.Context(), home, "cargo && gcoder-demo", 5*time.Second, nil, nil)
+			if err != nil || out != "cargo-fixture\ngcoder-demo-fixture\n" {
+				t.Fatal(out, err)
+			}
+			env := strings.Join(shell.buildEnv, "\n")
+			if strings.Contains(env, "relative") || strings.Contains(env, "::") || os.Getenv("PATH") != "relative::/usr/bin:/bin" {
+				t.Fatal("unsafe or modified parent path")
+			}
+			if platform == "darwin" && (!strings.Contains(env, "/opt/homebrew/bin") || !strings.Contains(env, "SDKROOT=/example/sdk")) {
+				t.Fatal("missing macOS environment")
+			}
+		})
+	}
+}
 
 func TestBash(t *testing.T) {
 	shell := Detect()

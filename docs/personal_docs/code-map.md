@@ -79,6 +79,9 @@ file contains tests, not code executed by the normal CLI.
   append-only log. `resume.go` follows branch markers when loading excerpts.
 - `internal/process/msvc.go`: locates Visual Studio's x64 compiler, linker
   and SDK libraries for Windows child processes without changing system settings.
+- `internal/process/shell_unix.go`: builds Linux and macOS child PATHs. Like
+  Python's `subprocess.run(..., env=...)`, these overrides apply only to the
+  subprocess. `Shell.Runtimes` checks the same paths for the initial prompt.
 - `internal/agent/compact.go`: makes a smaller active request when the context
   fills. Think of it as a new Python list referencing the retained messages;
   `history.jsonl` keeps the original sequence. [Cache impact](../benchmark.md#compaction).
