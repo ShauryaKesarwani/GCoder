@@ -62,6 +62,13 @@ Use native tools for files.`, tools.Shell.Name, tools.Timeout/time.Second)
 				"required":["url"],"additionalProperties":false
 			}`))
 	}
+	schemas = append(schemas, navigationSchemas()...)
+	if tools.Todos != nil {
+		schemas = append(schemas, todoSchema())
+	}
+	if tools.Guidance != nil && tools.Guidance.Catalog() != "" {
+		schemas = append(schemas, skillSchema())
+	}
 	return schemas
 }
 

@@ -20,6 +20,8 @@ type Registry struct {
 	Shell           process.Shell
 	Jobs            *process.Jobs
 	Web             *Web
+	Guidance        *Guidance
+	Todos           *Todos
 	Timeout         time.Duration
 	AllowedCommands []string
 	Confirm         func(context.Context, string) (bool, error)
@@ -36,6 +38,18 @@ func (tools Registry) Run(ctx context.Context, function deepseek.Function) (stri
 		return tools.write(function.Arguments)
 	case "edit":
 		return tools.edit(function.Arguments)
+	case "grep", "find", "ls", "stat":
+		return tools.navigate(ctx, function)
+	case "todo":
+		if tools.Todos == nil {
+			return "", errors.New("no todo list in this session")
+		}
+		return tools.Todos.Run(function.Arguments)
+	case "load_skill":
+		if tools.Guidance == nil {
+			return "", errors.New("no skills in this session")
+		}
+		return tools.Guidance.Load(function.Arguments)
 	case "bash":
 		return tools.bash(ctx, function.Arguments)
 	case "web_search", "web_fetch":

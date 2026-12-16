@@ -35,7 +35,7 @@ func TestShellInConversation(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				if len(req.Tools) != 4 || req.Tools[3].Function.Name != "bash" || !strings.Contains(req.Tools[3].Function.Description, shell.Name) || !strings.Contains(req.Messages[0].Content, shell.Name) {
+				if len(req.Tools) < 4 || req.Tools[3].Function.Name != "bash" || !strings.Contains(req.Tools[3].Function.Description, shell.Name) || !strings.Contains(req.Messages[0].Content, shell.Name) {
 					t.Error("missing shell snapshot")
 				}
 				if len(req.Messages) == 2 {
