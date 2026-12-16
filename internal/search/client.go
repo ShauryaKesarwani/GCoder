@@ -65,6 +65,12 @@ func (c client) request(ctx context.Context, path string, input, output any) err
 		return err
 	}
 	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case 401, 403, 402:
+		return fmt.Errorf("web provider HTTP %d: check credentials or credits; do not retry", resp.StatusCode)
+	case 429:
+		return errors.New("web provider HTTP 429: rate limited; avoid further calls for now")
+	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("web provider returned HTTP %d", resp.StatusCode)
 	}

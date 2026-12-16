@@ -69,7 +69,7 @@ func (f firecrawl) Fetch(ctx context.Context, url string) (Result, error) {
 		return Result{}, err
 	}
 	if !response.Success || response.Data.Metadata.StatusCode >= 400 {
-		return Result{}, errors.New("Firecrawl could not read page")
+		return Result{}, errors.New("Firecrawl could not read page; use search excerpts, a different public URL or local documentation instead of repeating this fetch")
 	}
 	return Result{response.Data.Metadata.Title, url, response.Data.Markdown}, nil
 }

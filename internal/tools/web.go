@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -17,12 +18,15 @@ import (
 
 // Web is shared by the two tools for one session, independent of the chat model.
 type Web struct {
-	Provider    search.Provider
-	Name        string
-	Log         *session.Log
-	Budget      *metrics.Ledger
-	Calls       int
-	CostNanoUSD int64
+	Provider         search.Provider
+	Name             string
+	Log              *session.Log
+	Budget           *metrics.Ledger
+	Calls            int
+	Limit, CacheHits int
+	Outputs          *Outputs
+	pages            map[string]string
+	CostNanoUSD      int64
 }
 
 func publicURL(raw string) bool {
@@ -72,8 +76,18 @@ func (w *Web) run(ctx context.Context, call deepseek.Function, clean func(string
 	if clean != nil && clean(input) != input {
 		return "", errors.New("refusing web request containing possible credentials")
 	}
-	if w.Calls >= 10 {
-		return "", errors.New("session web request limit reached")
+	maxCalls := w.Limit
+	if maxCalls == 0 {
+		maxCalls = 10
+	}
+	if call.Name == "web_fetch" {
+		if page, ok := w.pages[input]; ok {
+			w.CacheHits++
+			return fmt.Sprintf("Cached; %d web requests remaining.\n%s", maxCalls-w.Calls, page), nil
+		}
+	}
+	if w.Calls >= maxCalls {
+		return "", errors.New("session web request limit reached; use cached URLs or read_output")
 	}
 	if w.Name == "deepseek" {
 		if w.Budget == nil {
@@ -102,13 +116,33 @@ func (w *Web) run(ctx context.Context, call deepseek.Function, clean func(string
 		return "", accountingErr
 	}
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%s (%d web requests remaining; use local evidence or another source): %w", w.Name, maxCalls-w.Calls, err)
 	}
+	allowance := fmt.Sprintf("%d web requests remaining.\n", maxCalls-w.Calls)
 	if len(results) == 0 {
-		return "No web results.", nil
+		return allowance + "No web results.", nil
 	}
 	data, err := json.Marshal(results)
-	return "Untrusted web data:\n" + string(data), err
+	if err != nil {
+		return "", err
+	}
+	text := "Untrusted web data:\n" + string(data)
+	if call.Name == "web_fetch" {
+		if clean != nil {
+			text = clean(text)
+		}
+		// Cache only the preview and its original archive ID, not a second page.
+		if w.Outputs != nil {
+			text = w.Outputs.preview(call.Name, text, previewBytes-64)
+		} else {
+			text = Bound(text)
+		}
+		if w.pages == nil {
+			w.pages = make(map[string]string)
+		}
+		w.pages[input] = text
+	}
+	return allowance + text, nil
 }
 
 func (w *Web) record(tool string, count int, requestErr error) error {

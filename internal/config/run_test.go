@@ -13,7 +13,7 @@ import (
 func mockRun(t *testing.T) []string {
 	t.Helper()
 	t.Chdir(t.TempDir())
-	for _, name := range []string{"WORKSPACE", "MAX_TURNS", "CONTEXT_LIMIT", "MODEL_NAME"} {
+	for _, name := range []string{"WORKSPACE", "MAX_TURNS", "MAX_WEB_REQUESTS", "CONTEXT_LIMIT", "MODEL_NAME"} {
 		t.Setenv(name, "")
 		if err := os.Unsetenv(name); err != nil {
 			t.Fatal(err)
@@ -26,6 +26,17 @@ func mockRun(t *testing.T) []string {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("STATE_DIR", t.TempDir())
 	return []string{"run", "--base-url", "http://127.0.0.1:8080", "--prompt", "task"}
+}
+
+func TestWebRequestLimit(t *testing.T) {
+	args := mockRun(t)
+	t.Setenv("MAX_WEB_REQUESTS", "21")
+	if cfg, err := Parse(args, nil); err != nil || cfg.MaxWebRequests != 21 {
+		t.Fatal(cfg.MaxWebRequests, err)
+	}
+	if _, err := Parse(append(args, "--max-web-requests", "101"), nil); err == nil {
+		t.Fatal("unbounded quota")
+	}
 }
 
 func TestAutomaticEnvDiscovery(t *testing.T) {
@@ -76,7 +87,7 @@ func TestWorkspaceAndTrustedConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := Parse(args, nil)
-	if err != nil || cfg.MaxTurns != 60 || cfg.ContextLimit != metrics.Context {
+	if err != nil || cfg.MaxTurns != 150 || cfg.ContextLimit != metrics.Context {
 		t.Fatalf("defaults: turns=%d context=%d err=%v", cfg.MaxTurns, cfg.ContextLimit, err)
 	}
 	for _, path := range []string{".env", filepath.Join(project, ".env")} {

@@ -1,13 +1,46 @@
 package tools
 
 import (
+	"context"
 	"strings"
 	"testing"
 
 	"gcoder/internal/metrics"
 	"gcoder/internal/provider/deepseek"
 	"gcoder/internal/search"
+	"gcoder/internal/session"
 )
+
+type fixturePages struct {
+	search.Provider
+	fetches int
+}
+
+func (p *fixturePages) Fetch(_ context.Context, url string) (search.Result, error) {
+	p.fetches++
+	return search.Result{URL: url, Text: strings.Repeat("a", 9000) + "evidence"}, nil
+}
+
+func TestWebCacheAfterQuota(t *testing.T) {
+	log, err := session.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &fixturePages{}
+	w := Web{Provider: p, Limit: 1, Log: log, Outputs: &Outputs{Dir: log.Dir}}
+	defer w.Outputs.Close()
+	call := deepseek.Function{Name: "web_fetch", Arguments: `{"url":"https://example.org/page"}`}
+	for range 2 {
+		result, err := w.run(t.Context(), call, log.Clean)
+		if err != nil || !strings.Contains(result, "0 web requests remaining") || !strings.Contains(result, "read_output id=1") || len(result) > previewBytes {
+			t.Fatal(result, err)
+		}
+	}
+	call.Arguments = `{"url":"https://example.org/other"}`
+	if _, err := w.run(t.Context(), call, nil); err == nil || w.CacheHits != 1 || p.fetches != 1 || len(w.Outputs.entries) != 1 {
+		t.Fatal(err, w.CacheHits, p.fetches)
+	}
+}
 
 func TestWebInput(t *testing.T) {
 	for _, args := range []string{

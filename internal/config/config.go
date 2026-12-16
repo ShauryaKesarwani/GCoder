@@ -42,6 +42,7 @@ type Config struct {
 	Model          string
 	Effort         string
 	MaxTurns       int
+	MaxWebRequests int
 	ContextLimit   int
 	Redactions     []string
 	SearchProvider string
@@ -85,7 +86,8 @@ func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (
 	model := flags.String("model", deepseek.Model, "chat completion model ID")
 	flags.BoolVar(&settings.Paid, "allow-paid", false, "authorize live HTTPS requests for a one-shot task")
 	effort := flags.String("thinking", "auto", "auto, none, low, high, max")
-	turns := flags.String("max-turns", "60", "maximum model calls per user prompt")
+	turns := flags.String("max-turns", "", "maximum model calls per prompt (chat 60, one-shot 150)")
+	webLimit := flags.String("max-web-requests", "10", "session web provider calls (1–100)")
 	contextLimit := flags.String("context-limit", "", "model context window in tokens (default: model-specific)")
 	timeout := flags.String("command-timeout", "10m", "default and maximum timed command duration; background start may request session lifetime")
 	flags.Func("allow-command", "preapprove one exact shell command (repeatable)", func(command string) error {
@@ -172,9 +174,19 @@ func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (
 	if _, err := deepseek.NewRequest(settings.Model, settings.Effort, 8192); err != nil {
 		return settings, err
 	}
+	if !set["max-turns"] {
+		*turns = "150"
+		if settings.Interactive {
+			*turns = "60"
+		}
+	}
 	settings.MaxTurns, err = strconv.Atoi(value("max-turns", "MAX_TURNS", *turns))
 	if err != nil || settings.MaxTurns < 1 {
 		return settings, errors.New("max-turns must be positive")
+	}
+	settings.MaxWebRequests, err = strconv.Atoi(value("max-web-requests", "MAX_WEB_REQUESTS", *webLimit))
+	if err != nil || settings.MaxWebRequests < 1 || settings.MaxWebRequests > 100 {
+		return settings, errors.New("max-web-requests must be 1–100; use SEARCH_PROVIDER=off to disable web access")
 	}
 	if !set["context-limit"] {
 		*contextLimit = get("CONTEXT_LIMIT", strconv.Itoa(defaultContext(settings.Model)))

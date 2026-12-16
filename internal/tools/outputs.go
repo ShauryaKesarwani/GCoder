@@ -51,7 +51,11 @@ func (o *Outputs) Close() error {
 
 // Only pass sanitized data here. Never cache a page of another cached result.
 func (o *Outputs) Preview(label, text string) string {
-	if len(text) <= previewBytes {
+	return o.preview(label, text, previewBytes)
+}
+
+func (o *Outputs) preview(label, text string, limit int) string {
+	if len(text) <= limit {
 		return text
 	}
 	capped := ""
@@ -62,10 +66,10 @@ func (o *Outputs) Preview(label, text string) string {
 	}
 	id, err := o.save(label, text)
 	if err != nil {
-		return clipMiddle(text, previewBytes, "\n[truncated; output archive unavailable]\n")
+		return clipMiddle(text, limit, "\n[truncated; output archive unavailable]\n")
 	}
 	marker := fmt.Sprintf("\n[read_output id=%d, %d bytes%s; middle omitted]\n", id, len(text), capped)
-	preview := clipMiddle(text, previewBytes, marker)
+	preview := clipMiddle(text, limit, marker)
 	o.ids[sha256.Sum256([]byte(preview))] = id
 	return preview
 }
