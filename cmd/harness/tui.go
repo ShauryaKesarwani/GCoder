@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type tuiProgress func(tea.Msg)
@@ -73,7 +74,10 @@ func richChat(ctx context.Context, conversation *agent.Run, input io.Reader, out
 			p.Send(tuiReply{answer, err})
 		})
 	}
+	// Ask supporting terminals to distinguish Shift+Enter from plain Enter.
+	fmt.Fprint(output, ansi.SetModifyOtherKeys1)
 	_, err := p.Run()
+	fmt.Fprint(output, ansi.ResetModifyOtherKeys)
 	cancel()
 	worker.Wait()
 	conversation.Progress = progress
@@ -105,9 +109,8 @@ type tuiModel struct {
 func newTUI(run *agent.Run) *tuiModel {
 	input := textarea.New()
 	input.ShowLineNumbers = false
-	input.Prompt = "› "
+	input.Prompt = ""
 	input.Placeholder = "Ask GCoder…"
-	input.FocusedStyle.Prompt = tuiAccent
 	input.FocusedStyle.Base = input.FocusedStyle.Base.Background(tuiPanel)
 	input.FocusedStyle.CursorLine = input.FocusedStyle.CursorLine.Background(tuiPanel)
 	input.MaxHeight = 0
@@ -121,8 +124,18 @@ func newTUI(run *agent.Run) *tuiModel {
 
 func (m *tuiModel) Init() tea.Cmd { return tea.Batch(textarea.Blink, m.spin.Tick) }
 
+// Bubble Tea v1 formats unrecognized CSI sequences as "?CSI[byte ...]?".
+// Handle these events after decoding so stdin keeps its TTY and paste support.
+var shiftEnterSequences = map[string]bool{
+	fmt.Sprintf("?CSI%v?", []byte("13;2u")):    true, // CSI-u
+	fmt.Sprintf("?CSI%v?", []byte("27;2;13~")): true, // xterm modifyOtherKeys
+}
+
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
+	if seq, ok := msg.(fmt.Stringer); ok && shiftEnterSequences[seq.String()] {
+		msg = tea.KeyMsg{Type: tea.KeyCtrlJ}
+	}
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.resize(v.Width, v.Height)
@@ -170,18 +183,24 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case m.dialog != nil:
 			m.choose(v)
+		case v.Type == tea.KeyCtrlUp:
+			m.view.ScrollUp(1)
+		case v.Type == tea.KeyCtrlDown:
+			m.view.ScrollDown(1)
 		case v.Type == tea.KeyPgUp || v.Type == tea.KeyPgDown:
 			m.view, cmd = m.view.Update(v)
 		case m.busy:
 			// Do not queue input or let a pasted prompt approve a command.
+		case v.Type == tea.KeyTab:
+			m.run.CycleThinking()
 		case v.Type == tea.KeyCtrlD && m.input.Value() == "":
 			return m, tea.Quit
 		case v.Type == tea.KeyCtrlJ || (v.Type == tea.KeyEnter && v.Alt) || v.String() == "shift+enter":
-			m.input, cmd = m.input.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			cmd = m.editInput(tea.KeyMsg{Type: tea.KeyEnter})
 		case v.Type == tea.KeyEnter:
 			cmd = m.submit()
 		default:
-			m.input, cmd = m.input.Update(v)
+			cmd = m.editInput(v)
 		}
 	case tea.MouseMsg:
 		if m.dialog != nil {
@@ -191,7 +210,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	default:
 		if !m.busy {
-			m.input, cmd = m.input.Update(msg)
+			cmd = m.editInput(msg)
 		}
 	}
 	return m, cmd
@@ -200,6 +219,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *tuiModel) submit() tea.Cmd {
 	prompt := m.input.Value()
 	m.input.Reset()
+	m.resize(m.width, m.height)
 	var text string
 	switch strings.TrimSpace(prompt) {
 	case "":
@@ -207,7 +227,7 @@ func (m *tuiModel) submit() tea.Cmd {
 	case "/exit":
 		return tea.Quit
 	case "/help":
-		text = "/todos · /skills · /session · /exit\nEnter sends · Ctrl+J or Alt+Enter inserts a line · PgUp/PgDn or mouse wheel scrolls · Ctrl+C exits"
+		text = "/todos · /skills · /session · /compact (may use one model call) · /exit\nEnter sends · Shift+Enter, Ctrl+J or Alt+Enter inserts a line · Tab changes thinking · Ctrl+↑/↓, PgUp/PgDn or mouse wheel scrolls · Ctrl+C exits"
 	case "/todos":
 		text = m.run.Tools.Todos.Display()
 	case "/skills":

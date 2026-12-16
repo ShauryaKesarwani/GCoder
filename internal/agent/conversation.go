@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"io"
+	"slices"
 	"time"
 
 	"gcoder/internal/metrics"
@@ -16,6 +17,26 @@ import (
 // It returns both the decoded response and the original JSON for the usage log.
 type Client interface {
 	Complete(context.Context, []byte) (deepseek.Response, []byte, error)
+}
+
+// CycleThinking is called by an idle interactive terminal. Change only the
+// provider options; the system message, tools and conversation stay identical.
+func (run *Run) CycleThinking() {
+	modes := []string{"auto", "low", "high"}
+	switch {
+	case deepseek.IsFlash(run.Model):
+		modes = []string{"auto", "none", "low", "high", "max"}
+	case run.Model == "deepseek/deepseek-flash":
+		modes = []string{"auto", "low", "high", "max"}
+	case run.Model == "gpt-4o" || run.Model == "gpt-4o-mini":
+		return
+	}
+	effort := modes[(slices.Index(modes, run.Effort)+1)%len(modes)]
+	options, err := deepseek.NewRequest(run.Model, effort, run.request.MaxTokens)
+	if err == nil {
+		run.Effort = effort
+		run.request.Thinking, run.request.Effort = options.Thinking, options.Effort
+	}
 }
 
 // A Run owns one conversation. Like a Python object's self, the receiver

@@ -63,6 +63,40 @@ func TestTUIConversation(t *testing.T) {
 	}
 }
 
+func TestComposerAndScrollKeys(t *testing.T) {
+	m := newTUI(&agent.Run{Model: deepseek.Model, Effort: "auto", Log: &session.Log{}})
+	m.history.add("", strings.Repeat("scroll\n", 60))
+	m.refresh()
+	start := m.view.YOffset
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlUp})
+	if m.view.YOffset != start-1 {
+		t.Fatal("ctrl+up did not scroll")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlDown})
+	if m.view.YOffset != start {
+		t.Fatal("ctrl+down did not scroll")
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	if m.run.Effort != "none" {
+		t.Fatal("Tab did not change effort")
+	}
+	for n := 1; n <= 7; n++ {
+		if n > 1 {
+			m.Update(tea.KeyMsg{Type: tea.KeyCtrlJ})
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("line")})
+		screen := ansi.Strip(m.View())
+		if m.input.Height() != min(n, 5) || strings.Count(screen, "›") != 1 || strings.Count(screen, "line") != min(n, 5) || lipgloss.Height(screen) != 24 {
+			t.Fatalf("row %d: %s", n, screen)
+		}
+	}
+	m.ask = func(string) {}
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if m.input.Height() != 1 {
+		t.Fatal("composer did not collapse")
+	}
+}
+
 func TestTUIDecisions(t *testing.T) {
 	m := newTUI(&agent.Run{})
 	for _, tc := range []struct {

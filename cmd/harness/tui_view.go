@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -113,11 +114,34 @@ func (m *tuiModel) refresh() {
 	h.dirty = false
 }
 
+func (m *tuiModel) inputRows() int {
+	maxRows := min(5, max(1, m.height-5))
+	if m.input.LineCount() >= maxRows {
+		return maxRows
+	}
+	soft := lipgloss.Height(ansi.Wrap(m.input.Value()+" ", m.input.Width(), ""))
+	return min(maxRows, max(soft, m.input.LineCount()+m.input.LineInfo().Height-1))
+}
+
+func (m *tuiModel) editInput(msg tea.Msg) tea.Cmd {
+	// Grow before the textarea scrolls its internal viewport past line one.
+	previous := m.input.Height()
+	m.input.SetHeight(min(5, max(1, m.height-5)))
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	rows := m.inputRows()
+	m.input.SetHeight(rows)
+	if previous != rows {
+		m.resize(m.width, m.height)
+	}
+	return cmd
+}
+
 func (m *tuiModel) resize(width, height int) {
 	follow := m.view.AtBottom()
 	m.width, m.height = max(1, width), max(1, height)
-	m.input.SetWidth(max(4, width-4))
-	m.input.SetHeight(min(3, max(1, height-7)))
+	m.input.SetWidth(max(4, width-6))
+	m.input.SetHeight(m.inputRows())
 	panel := m.input.Height()
 	if m.dialog != nil {
 		panel = m.dialog.layout(max(4, width-4), max(1, height-6))
@@ -158,7 +182,7 @@ func (m *tuiModel) View() string {
 	if m.width < 12 || m.height < 7 {
 		return ansi.Truncate("Resize terminal · Ctrl+C exits", m.width, "…")
 	}
-	body := m.input.View()
+	body := lipgloss.JoinHorizontal(lipgloss.Top, tuiAccent.Background(tuiPanel).Render("› "), m.input.View())
 	frame := tuiFrame.Width(m.width - 2)
 	if m.dialog != nil {
 		body = m.dialog.view.View()
