@@ -134,7 +134,7 @@ func TestHeadless(t *testing.T) {
 		t.Fatal("unexpected rendering")
 	}
 	files, err := filepath.Glob(filepath.Join(state, "mock", "run-*", "*.json*"))
-	if err != nil || len(files) != 3 {
+	if err != nil || len(files) != 5 {
 		t.Fatal(files, err)
 	}
 	for _, file := range files {

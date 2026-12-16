@@ -58,16 +58,26 @@ func (run *Run) Start() error {
 	}
 	// Background processes belong to the conversation, not an individual turn.
 	run.Tools.Jobs = &process.Jobs{}
+	run.Tools.Todos = &tools.Todos{}
+	run.Tools.Guidance, err = tools.NewGuidance(run.Tools.Root)
+	if err != nil {
+		return err
+	}
 	request.Tools = run.Tools.Schemas()
-	request.Messages = []deepseek.Message{systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)}
+	system := systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)
+	if guidance := run.Tools.Guidance.Prompt(); guidance != "" {
+		system.Content += "\n\n" + run.Log.Clean(guidance)
+	}
 	run.request = request
 	run.started = time.Now()
 	run.stats.Model = run.Model
 	run.stats.ContextLimit = run.ContextLimit
+	run.stats.Workspace = run.Tools.Root.Name()
+	run.stats.Started = run.started.UTC().Format(time.RFC3339)
 	if run.Budget != nil {
 		run.stats.CostNanoUSD = new(int64)
 	}
-	return nil
+	return run.appendMessage(system)
 }
 
 // Execute is the one-question version used by scripts and experiments.

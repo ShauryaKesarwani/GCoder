@@ -127,16 +127,17 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 	return nil
 }
 
-func (run *Run) warnAboutBudget() {
+func (run *Run) warnAboutBudget() error {
 	if run.Budget == nil {
-		return
+		return nil
 	}
 	percent := run.Budget.Percent()
 	if percent >= 90 && run.lastWarning < 90 {
-		run.appendMessage(deepseek.Message{Role: "user", Content: "Budget nearly exhausted. Wrap up now."})
 		run.lastWarning = 90
+		return run.appendMessage(deepseek.Message{Role: "user", Content: "Budget nearly exhausted. Wrap up now."})
 	} else if percent >= 80 && run.lastWarning < 80 {
-		run.appendMessage(deepseek.Message{Role: "user", Content: "Limited budget. Focus on essential verification."})
 		run.lastWarning = 80
+		return run.appendMessage(deepseek.Message{Role: "user", Content: "Limited budget. Focus on essential verification."})
 	}
+	return nil
 }

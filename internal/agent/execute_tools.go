@@ -17,7 +17,7 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 			return err
 		}
 		function := call.Function
-		fmt.Fprintf(run.Progress, "tool %q: ", run.Log.Clean(function.Name))
+		fmt.Fprintf(run.Progress, "  tool %q: ", run.Log.Clean(function.Name))
 		var result string
 		var err error
 		if stalled {
@@ -45,6 +45,12 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 		} else {
 			run.stats.ToolSuccess++
 			fmt.Fprintln(run.Progress, "ok")
+			if function.Name == "todo" {
+				fmt.Fprintln(run.Progress, run.Log.Clean(result))
+				if err := run.saveTodos(); err != nil {
+					return err
+				}
+			}
 		}
 		result = tools.Bound(run.Log.Clean(result))
 		switch run.repeats.observe(function, result) {
@@ -54,7 +60,9 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 			stalled = true
 		}
 		message := deepseek.Message{Role: "tool", CallID: call.ID, Content: result}
-		run.appendMessage(message)
+		if err := run.appendMessage(message); err != nil {
+			return err
+		}
 		if err := run.Log.Write("session.jsonl", message); err != nil {
 			return err
 		}
@@ -63,4 +71,11 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 		return errors.New("repetition limit reached")
 	}
 	return nil
+}
+
+func (run *Run) saveTodos() error {
+	snapshot := run.Tools.Todos.Snapshot()
+	run.stats.TodosTotal = snapshot.Total
+	run.stats.TodosCompleted = snapshot.Completed
+	return run.Log.Write("todos.jsonl", snapshot)
 }
