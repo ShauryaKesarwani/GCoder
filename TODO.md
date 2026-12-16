@@ -2,7 +2,7 @@
 
 `[x]` verified · `[~]` in progress · `[ ]` pending. Deadline: **22 Dec 2026, EOD IST**.
 
-**Next:** run the FreeInference practice task in a disposable workspace,
+**Next:** verify browser interaction from the Windows practice run or retest,
 resolve missing Loco with approval, then check balance and authorize the cold
 Respan run. [Interviewer feature sheet](docs/features.md).
 See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md).
@@ -35,6 +35,7 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 ## Stage 3 — Foreground shell and permissions
 - [x] Foreground Bash: Linux runtime tested, macOS cross-built. Timeout, cancellation, filtered environment and bounded live output.
 - [x] Read-only allowlist, interactive y/N, explicit denials and exact headless preapproval.
+- [x] Routine project commands, compound Bash checks, loopback curl, actionable denials and `--strict-shell`. Replayed Windows curl/log command on Linux.
 - [x] Add shell and runtime discovery to the initial prompt and a mocked tool-loop check.
 - [x] Windows: Git Bash first, PowerShell fallback, Job Object cleanup. Cross-compiled Windows amd64 binary and process tests; Windows vet passed.
 - [x] Linux terminal smoke test: fake model, automatic `pwd`, approved Python execution, live output, ordered tool results and Ctrl+C.
@@ -63,6 +64,8 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] Rehearse exact shell permissions, fixed port and returned note IDs with no mid-run prompts.
 - [~] External verifier checks CRUD, HTML, tests and server lifecycle. Exercise independent mode against real Loco and check the frontend in a browser.
 - [x] Linux offline rehearsal: scripted failure → edit → passing retry → real curl against fixture → cleanup.
+- [x] One-shot rehearsal passed with strict approvals and with default project rules (only the custom verifier preapproved).
+- [~] Windows practice run: user reports scaffold, 36 passing tests, HTTP CRUD and SQLite verification. Browser interaction and independent verification pending.
 - [x] Local compaction with deterministic checkpoints, preserved tool groups, transcript and logged cache boundaries.
 - [x] Hybrid compaction and `/compact` in both terminals. Mock-test metered summary, local fallback, latest-call reserve and continuation.
 - [x] Pi-inspired adaptive summary allowance, larger digest, reserve-based trigger, focused `/compact` and long-summary retention.

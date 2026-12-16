@@ -82,6 +82,10 @@ file contains tests, not code executed by the normal CLI.
 - `internal/process/shell_unix.go`: builds Linux and macOS child PATHs. Like
   Python's `subprocess.run(..., env=...)`, these overrides apply only to the
   subprocess. `Shell.Runtimes` checks the same paths for the initial prompt.
+- `internal/permissions/shell.go`: checks hard denials before exact approvals.
+  `routine.go` walks a parsed Bash command like Python's `ast.parse` without
+  evaluating it. Every branch must qualify; `curl.go` checks individual flags
+  and a single loopback URL. Unknown commands need approval.
 - `internal/agent/compact.go`: makes a smaller active request when the context
   fills. Think of it as a new Python list referencing the retained messages;
   `history.jsonl` keeps the original sequence. [Cache impact](../benchmark.md#compaction).

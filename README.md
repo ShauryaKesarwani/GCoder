@@ -1,10 +1,8 @@
 # GCoder
 
-Shell approval offers **Allow once** or **Deny**. A conservative read-only
-allowlist also offers **Always allow this command (session)** (`a`).
-This remembers only the exact command, not a prefix, and does not persist
-between sessions. Builds, tests, scripts, path arguments and shell expressions
-are not eligible. The shell remains a guardrail, not a workspace sandbox.
+By default GCoder runs routine project builds, tests and loopback HTTP checks
+without stopping for approval. **Use `--strict-shell` for unfamiliar projects**:
+builds and tests can execute project code with your OS permissions.
 
 Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
 DeepSeek Flash via Respan is the benchmark default. See the
@@ -303,12 +301,32 @@ In `./harness run`, try `Run python3 hello.py and tell me what it prints.`
 The model can call `bash` with a command and an optional timeout in whole
 seconds. Commands start in the selected workspace, with no interactive stdin.
 
-- **Allow:** exact inspection commands such as `pwd`, `ls -la` and `git --version`.
-- **Ask:** other commands, including tests, builds, installs and scripts. At
+- **Automatic:** workspace `cd`, `which`, `head`, `tail`, sleeps up to 10 seconds,
+  common Cargo/Go/npm project tasks, `loco new`, `cargo loco start` and simple
+  loopback curl requests including JSON CRUD and `-o /dev/null`. Bash and Git
+  Bash check every part of `;`, `&&`, `||` and pipelines. PowerShell supports
+  a smaller set of simple commands; use `curl.exe` there.
+- **Ask:** other commands, including installs, external curl, arbitrary scripts,
+  substitutions and output file redirects. At
   `Run "python3 hello.py"? [y/N]`, enter `y` to approve once. Enter alone
   declines. The model receives the result or refusal.
 - **Deny:** obvious protected paths, workspace escapes and dangerous operations.
   A denial overrides preapproval. See [the policy](internal/permissions/shell.go).
+
+`--strict-shell` limits automatic execution to a small inspection list and
+exact preapprovals. Selected inspection commands also offer **Always allow
+this command (session)** (`a`), never a prefix or permanent permission.
+
+For a long unattended task in a trusted workspace, put the full instructions
+and acceptance checks in a file. With prerequisites installed:
+
+```sh
+./harness run --allow-paid --prompt-file task.md --max-turns 120 --command-timeout 30m
+```
+
+This uses automatic decisions and the normal spending limit. For a server,
+prefer a project runner with `operation: start` and inspect `status` instead
+of redirecting logs. A successful HTML request does not test browser interactions.
 
 Headless mode declines questions instead of waiting. Use `--allow-command`
 once per exact command you trust, for example:

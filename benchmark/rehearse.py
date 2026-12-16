@@ -22,10 +22,13 @@ class Model(BaseHTTPRequestHandler):
             ("bash", {"command": TEST}),
             ("edit", {"path": "notes/fixture", "oldText": "fail", "newText": "pass"}),
             ("bash", {"command": TEST}),
-            ("bash", {"operation": "start", "command": START, "timeout": 0}),
+            ("bash", {"operation": "start", "command": START if self.server.strict else "cd notes && cargo loco start", "timeout": 0}),
             ("bash", {"command": VERIFY}),
             ("bash", {"operation": "stop", "process_id": "job-1"}),
         ]
+        if not self.server.strict:
+            calls.insert(5, ("bash", {"operation": "run", "process_id": "job-1",
+                                      "command": r'sleep 3; curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhost:5150/ ; echo ---; tail -20 "my_notes/server.log" 2>/dev/null || tail -20 server.log 2>/dev/null'}))
         message = {"role": "assistant", "content": ""}
         if len(results) < len(calls):
             name, args = calls[len(results)]
@@ -43,7 +46,7 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(reply).encode())
 
 
-def rehearse():
+def rehearse(strict):
     socket.create_server(("127.0.0.1", 5150)).close()
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Model) as model:
         root = Path(tmp)
@@ -56,10 +59,14 @@ def rehearse():
             path.chmod(0o700)
         (root / "work").mkdir()
         (root / "work/server.py").write_text(SERVER)
+        (root / "work/server.log").write_text("fixture log\n")
+        model.strict = strict
         threading.Thread(target=model.serve_forever, daemon=True).start()
         args = [HERE.parent / "harness", "run", "--base-url", f"http://127.0.0.1:{model.server_port}",
-                "--prompt-file", HERE / "task.md", "--max-turns", "8", "--command-timeout", "10s"]
-        for command in COMMANDS:
+                "--prompt-file", HERE / "task.md", "--max-turns", "9", "--command-timeout", "10s"]
+        if strict:
+            args.append("--strict-shell")
+        for command in COMMANDS if strict else [VERIFY]:
             args.extend(["--allow-command", command])
         env = {"HOME": tmp, "PATH": f"{root}:{HERE}:/usr/bin:/bin"}
         try:
@@ -68,13 +75,15 @@ def rehearse():
             model.shutdown()
         expected = ["exit status 0", "error:", "edited", "exit status 0", "process_id=job-1",
                     "PASS: HTTP CRUD", "job-1"]
+        if not strict:
+            expected.insert(5, "HTTP 200\n---\nfixture log")
         for result, marker in zip(model.results, expected, strict=True):
             if marker not in result:
                 raise RuntimeError(result)
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", 5150)) == 0:
                 raise RuntimeError("server still running")
-        print("PASS: mock generator, failing test, edit, retry, real curl, server cleanup")
+        print(f"PASS (strict={strict}): mock generator, failing test, edit, retry, real curl, server cleanup")
 
 
 SERVER = """
@@ -108,4 +117,5 @@ HTTPServer(('127.0.0.1',5150),Fixture).serve_forever()
 """
 
 if __name__ == "__main__":
-    rehearse()
+    rehearse(strict=True)
+    rehearse(strict=False)
