@@ -24,10 +24,8 @@ type Client interface {
 func (run *Run) CycleThinking() {
 	modes := []string{"auto", "low", "high"}
 	switch {
-	case deepseek.IsFlash(run.Model):
+	case deepseek.IsFlash(run.Model) || run.Model == "deepseek/deepseek-flash":
 		modes = []string{"auto", "none", "low", "high", "max"}
-	case run.Model == "deepseek/deepseek-flash":
-		modes = []string{"auto", "low", "high", "max"}
 	case run.Model == "gpt-4o" || run.Model == "gpt-4o-mini":
 		return
 	}

@@ -58,6 +58,7 @@ type Function struct {
 
 // Response is the server's JSON reply. We expect one choice per request.
 type Response struct {
+	LogID   string   `json:"-"` // Respan header for looking up the actual charge.
 	ID      string   `json:"id"`
 	Choices []Choice `json:"choices"`
 	Usage   Usage    `json:"usage"`

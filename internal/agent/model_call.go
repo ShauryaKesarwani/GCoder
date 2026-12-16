@@ -147,6 +147,9 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 		"model": run.Model, "thinking": effort, "id": response.ID, "purpose": purpose,
 		"latency_ms": elapsed.Milliseconds(), "cost_nano_usd": nil,
 	}
+	if response.LogID != "" {
+		record["respan_log_id"] = response.LogID
+	}
 	if run.Budget != nil {
 		record["reserved_nano_usd"] = reserved
 		record["price_nano_usd_per_token"] = map[string]int{

@@ -43,3 +43,19 @@ func TestRejectIncomplete(t *testing.T) {
 		}
 	}
 }
+
+func TestGatewayThinking(t *testing.T) {
+	for _, mode := range []string{"auto", "none", "low", "high", "max"} {
+		req, err := NewRequest("deepseek/deepseek-flash", mode, 512)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := mode
+		if mode == "none" || mode == "auto" {
+			want = ""
+		}
+		if req.Effort != want || (req.Thinking.Type == "disabled") != (mode == "none") {
+			t.Fatalf("bad gateway options for %s", mode)
+		}
+	}
+}

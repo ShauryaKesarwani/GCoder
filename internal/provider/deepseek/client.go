@@ -44,7 +44,7 @@ func NewRequest(model, effort string, maxTokens int) (Request, error) {
 	}
 	switch effort {
 	case "none":
-		if IsFlash(model) {
+		if IsFlash(model) || model == "deepseek/deepseek-flash" {
 			request.Thinking.Type = "disabled"
 		}
 	case "low", "high", "max":
@@ -88,6 +88,7 @@ func (client *Client) Complete(ctx context.Context, body []byte) (Response, []by
 	if json.Unmarshal(raw, &decoded) != nil {
 		return Response{}, nil, errors.New("invalid chat response JSON")
 	}
+	decoded.LogID = response.Header.Get("X-Respan-Log-Id")
 	return decoded, raw, nil
 }
 
