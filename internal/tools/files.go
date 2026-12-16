@@ -13,6 +13,13 @@ import (
 
 const maxFile = 1 << 20
 
+// Shared by direct reads/writes, directory listings, search and skill references.
+func protectedName(part string) bool {
+	name := strings.ToLower(strings.TrimRight(part, " ."))
+	return name == ".git" || name == ".gcoder" || name == ".ssh" || name == ".env" ||
+		strings.HasPrefix(name, ".env.") && name != ".env.example"
+}
+
 // Reject symlinks even inside the root so a protected name cannot be aliased.
 func checkPath(root *os.Root, path string) error {
 	if !fs.ValidPath(path) || path == "." || strings.ContainsAny(path, `:\`) || !filepath.IsLocal(path) {
@@ -20,8 +27,7 @@ func checkPath(root *os.Root, path string) error {
 	}
 	var prefix string
 	for _, part := range strings.Split(path, "/") {
-		name := strings.ToLower(strings.TrimRight(part, " ."))
-		if name == ".git" || name == ".env" || strings.HasPrefix(name, ".env.") && name != ".env.example" {
+		if protectedName(part) {
 			return errors.New("protected workspace path")
 		}
 		prefix = filepath.Join(prefix, part)
