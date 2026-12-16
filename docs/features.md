@@ -44,7 +44,9 @@ with model, modes, elapsed time, requests, tokens, context and cache rate.
 | Instructions | Root `AGENTS.md` at startup. Project/global `.agents/skills/*/SKILL.md` and standalone `SKILLS.md`; `load_skill` reads instructions on demand. Project skills win. |
 | Planning | `todo` creates and updates steps with stable IDs. `question` collects user choices in ask mode. |
 | History | Private transcript, todo snapshots, usage per call and final summary. Exact session resume is pending. |
-| Context | Fixed system and tool definitions. Compact older exchanges under pressure; keep user decisions, recent tool batches and the original transcript. |
+| Cache and context | Fixed instructions and ordered tool definitions. Append results until context pressure triggers one checkpoint immediately after the system prompt. Preserve decisions and recent complete tool batches; replace old outputs with references. |
+| Large tool results | Send a 4 KiB head/tail preview. `read_output` searches or pages through a private, temporary session file by ID. The model can recover old evidence without repeating commands or replaying entire logs. |
+| First run | No Git repository required. Chat offers to create missing project directories. The agent can propose missing prerequisites, run approved setup commands and check versions. |
 | Limits | 60 calls per prompt by default. Persistent Flash spend reservations, no automatic paid retries. |
 
 ## Evidence and next steps

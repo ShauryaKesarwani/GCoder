@@ -77,6 +77,10 @@ file contains tests, not code executed by the normal CLI.
 - `internal/agent/compact.go`: makes a smaller active request when the context
   fills. Think of it as a new Python list referencing the retained messages;
   `history.jsonl` keeps the original sequence. [Cache impact](../benchmark.md#compaction).
+- `internal/tools/outputs.go`: like a Python temporary file plus a list of
+  `(start, size, label)` records. `execute_tools.go` redacts output, saves it
+  when long, and passes a preview to the model. `read_output` uses the ID to
+  find the right record. `Finish` closes and deletes the file.
 - `internal/agent/model_call.go`: serializes one request; checks estimated context;
   logs the request; reserves budget; calls the provider; records usage and
   latency; settles the reservation; validates usage and the assistant reply.

@@ -63,6 +63,9 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [~] External verifier checks CRUD, HTML, tests and server lifecycle. Exercise independent mode against real Loco and check the frontend in a browser.
 - [x] Linux offline rehearsal: scripted failure → edit → passing retry → real curl against fixture → cleanup.
 - [x] Local compaction with deterministic checkpoints, preserved tool groups, transcript and logged cache boundaries.
+- [x] Cap long tool previews, retain session-private output references and recover evidence after compaction. Test ID paging, search, cleanup and mixed question batches.
+- [x] Offline fresh-machine fixture: missing folder confirmation, absent Git/Rust/Loco on PATH, approved simulated setup, verification and large-output recovery.
+- [ ] Test real prerequisite setup with explicit user consent on a clean machine.
 
 ## Stage 7 — Respan Flash smoke test and cache checks
 

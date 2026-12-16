@@ -85,6 +85,11 @@ either, GCoder reads `.env` from the **launch** directory. Selecting a different
 project never loads its `.env` automatically. Relative paths resolve from
 the launch directory. A positional path or `--workspace` overrides `WORKSPACE`
 in the environment or config file. Only the default `./work` is auto-created.
+For a missing custom directory, interactive mode asks before creating it.
+One-shot mode requires the custom directory to exist. A Git repository is optional.
+The model sees available runtimes and package managers. For a missing dependency,
+it can propose installation, request permission for the exact shell command and
+verify the result. Privileged setup may require a manual step.
 
 ### Windows (PowerShell)
 
@@ -269,6 +274,21 @@ terminal shows bounded, redacted stdout and stderr as lines arrive. For
 large outputs the model gets the beginning and end, plus the exit status.
 Ctrl+C cancels the session.
 
+### Large tool results
+
+For ordinary outputs over 4 KiB the model receives the beginning, end and
+a `read_output` ID. The harness archives sanitized output in a private temporary
+file outside the workspace. The model can use `{}` to list IDs, or request
+`{"id":1,"search":"error[E","limit":1024}` or `{"id":1,"offset":4096}`.
+Offsets are zero-based bytes and page bodies are at most 4 KiB. The tool accepts
+no filesystem paths. Historical results may differ from the current workspace.
+
+The archive is bounded to 1 MiB per result and 32 MiB or 1,024 entries per
+session, with duplicate results sharing storage. Tool-specific limits (such as
+read line count and grep match count) still apply. A capped result may omit
+the middle, and a full or unavailable archive is reported. Orderly exit deletes
+the scratch file; saved transcripts contain the model-facing previews and pages.
+
 Linux/macOS use Bash. Windows prefers a full [Git for Windows](https://git-scm.com/download/win)
 installation (no WSL needed), then PowerShell 7 or Windows PowerShell.
 The tool keeps the name `bash` and tells the model which shell is active.
@@ -423,7 +443,7 @@ The SDK adapter is scoped to one assistant tool batch.
   The private transcript stays append-only.
 - Use relative paths with `/`. Native tools use `os.Root`, reject symlinks,
   `.git` and real `.env` paths, and handle text up to 1 MiB. Reads default to
-  200 lines; tool output is capped at 16 KiB. Edits take one unique
+  200 lines; [large tool results](#large-tool-results) use short previews. Edits take one unique
   `oldText`/`newText` pair. Writes and edits replace via same-directory rename.
 - [Flash peak prices](https://api-docs.deepseek.com/quick_start/pricing/)
   checked 2026-12-15: $0.006/$0.30/$1.20 per million hit/miss/output tokens.
