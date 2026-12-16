@@ -43,7 +43,7 @@ with model, modes, elapsed time, requests, tokens, context and cache rate.
 | Agent | One sequential loop. All results in a tool batch go back together. |
 | Workspace | Rooted `read`, `write`, exact `edit`, `grep`, `find`, `ls`, `stat`. |
 | Commands | `bash` runs commands or starts, inspects and stops background servers. Selected read-only commands run directly; others need confirmation or exact `--allow-command` approval. Hard denials, timeouts, output caps and filtered environments. The shell is not a sandbox. |
-| Research | `web_search` and `web_fetch` via Firecrawl or standalone DeepSeek with separate credentials. |
+| Research | `web_search` and `web_fetch` via Firecrawl, standalone DeepSeek, or a keyless Bing RSS / Jina Reader fallback. `auto` selects at startup. |
 | Instructions | Root `AGENTS.md` at startup. Project/global `.agents/skills/*/SKILL.md` and standalone `SKILLS.md`; `load_skill` reads instructions on demand. Project skills win. |
 | Planning | `todo` creates and updates steps with stable IDs. `question` collects user choices in ask mode. |
 | History | Private transcript, todo snapshots, usage per call and final summary. Exact session resume is pending. |

@@ -2,10 +2,9 @@
 
 `[x]` verified · `[~]` in progress · `[ ]` pending. Deadline: **22 Dec 2026, EOD IST**.
 
-**Next:** test GCoder's interactive first-run setup on a disposable machine
-without preinstalling Loco. Then rehearse the full task unattended with a
-development model. Confirm Respan pricing and authorize a minimal cache probe
-before the cold final run. [Interviewer feature sheet](docs/features.md).
+**Next:** run the FreeInference practice task in a disposable workspace,
+resolve missing Loco with approval, then check balance and authorize the cold
+Respan run. [Interviewer feature sheet](docs/features.md).
 See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md).
 
 ## Stage 1 — Provider, agent loop and accounting
@@ -51,7 +50,7 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 - [x] Document the [DeepSeek protocol and cost blocker](docs/personal_docs/search.md). Native `max_tokens` applies per inference step, not per whole request.
 - [x] Live FreeInference check: `deepseek-v4-flash` supports ordinary function calls but rejected `deepseek_web_search` with HTTP 400 (missing `function`).
-- [x] Implement `web_search` and `web_fetch` with explicit Firecrawl / standalone DeepSeek / off selection. No automatic fallback or native multi-step requests.
+- [x] Implement `web_search` and `web_fetch` via Firecrawl, standalone DeepSeek or keyless Bing RSS / Jina Reader. Test `auto` startup selection and live keyless tools.
 - [x] Check Firecrawl credit availability and reserve standalone DeepSeek charges in the persistent ledger. Test input rejection, key isolation, switching and budget refusal.
 - [x] Verify live FreeInference + Firecrawl search and fetch, citations, stable prefix and sanitized logs. Three Firecrawl credits used.
 - [x] Resolve DeepSeek search key overrides and fallback, reject missing credentials at startup and document PowerShell setup.
@@ -73,10 +72,10 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 ## Stage 7 — Respan Flash smoke test and cache checks
 
-- [ ] Confirm Respan authorization, balance, pricing, context and remaining ledger allowance before spending.
+- [~] Respan smoke authorized, observed pricing reconciled against peak ledger; verify actual credit balance before final run.
 - [x] Mock both Respan endpoints, verify bearer auth, model routing, ledger, native-only cache accounting and missing-counter stop.
-- [ ] Run one small authorized tool loop. Verify reasoning replay, search, tool IDs, actual usage fields, per-call latency and cost against the ledger.
-- [ ] Check weighted cache rate `sum(hit) / (sum(hit) + sum(miss))`. Investigate changed prefixes, missing counters and oversized tool output. No padding or artificial warming.
+- [x] Run authorized [Respan smoke checks](docs/benchmark.md#gateway-smoke-check--16-december-2026): reasoning replay, thinking modes, search, tool IDs, native usage, latency, costs.
+- [x] Verify weighted cache rate `sum(hit) / (sum(hit) + sum(miss))` on the two-call GCoder session. Measure the cold coding run separately.
 
 ## Stage 8 — Autonomous Rust/Loco Notes benchmark
 

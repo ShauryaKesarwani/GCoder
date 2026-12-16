@@ -24,7 +24,7 @@ accepted. No manual edits to generated code.
    `https://api.respan.ai/api/deepseek/v1/chat/completions` with `deepseek-flash`.
    No automatic paid retries. The pass-through model spelling needs live confirmation.
 4. After approval, use `benchmark/run.sh --live` or `--live-pass-through` for
-   the verified route. The launcher ignores `.env`, disables search, creates
+   the verified route. The launcher ignores `.env`, uses [keyless web tools](personal_docs/search.md), creates
    an empty directory and passes [only these exact commands](../benchmark/commands.txt).
    Record initial tool versions, global skills, Cargo cache and spend. Do not
    warm the prompt. The persistent Respan ledger includes earlier smoke charges,
@@ -43,6 +43,18 @@ timing, compaction count and estimated cost. Require native nonnegative
 Missing counters invalidate the score; OpenAI cached-token inference is only
 for other providers. Report actual USD from Respan logs alongside local
 estimates, total calls, input/output tokens, wall time and success evidence.
+
+## Gateway smoke check — 16 December 2026
+
+`deepseek/deepseek-flash` resolved to `deepseek/deepseek-v4.1-flash-1214`.
+Auto, disabled, low, high and max requests succeeded. A tool call with
+reasoning replay returned the expected value. A separate two-call GCoder
+session ran Bing RSS search and Jina Reader fetch: 0/2,694 then 2,688/3,767
+input tokens hit cache (41.60% weighted), 106 output tokens. Respan logged
+$0.000637614 for this session. All ten successful smoke calls together cost
+$0.002143545 in Respan logs; peak-rate ledger estimate $0.004287090.
+Observed per million tokens: $0.003 hit, $0.15 miss, $0.60 output. Check
+balance separately. These probes are not the cold coding benchmark.
 
 ## Compaction
 

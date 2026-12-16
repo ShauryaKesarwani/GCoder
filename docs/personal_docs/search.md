@@ -1,8 +1,8 @@
 # Search selection and implementation status
 
-`SEARCH_PROVIDER=firecrawl|deepseek|off` selects one backend at startup.
+`SEARCH_PROVIDER=auto|keyless|firecrawl|deepseek|off` selects one backend at startup.
 See the [README](../../README.md#switching-web-providers) for credentials.
-Both adapters implement `Search` and `Fetch` in `internal/search` and return
+All adapters implement `Search` and `Fetch` in `internal/search` and return
 `{title, url, text}` records. Model-visible schemas stay identical across providers.
 
 | Operation | Provider request | Response mapping |
@@ -12,11 +12,24 @@ Both adapters implement `Search` and `Fetch` in `internal/search` and return
 | `web_search` | [DeepSeek POST /v1/tools/search](https://api-docs.deepseek.com/guides/search/): `query`, `count`, `need_content:false` | `results[]`: title, url, summary or snippet |
 | `web_fetch` | DeepSeek POST `/v1/tools/fetch`: `url` | title, requested URL, content |
 
-Both use Bearer authentication. No credentials go into tool definitions.
+Firecrawl and standalone DeepSeek use Bearer authentication. No credentials go into tool definitions.
 GCoder checks [Firecrawl credits](https://docs.firecrawl.dev/api-reference/endpoint/credit-usage)
 before each operation; this is a balance check, not an account-level spending lock.
 DeepSeek reserves $0.00075 before each call, settles empty search results at zero
 and conservatively keeps the full charge on ambiguous failures.
+
+## Respan live check — 2026-12-16
+
+The gateway accepted `deepseek_web_search` in Chat Completions. A single
+non-thinking request reported three searches, 6,608 input tokens, five output
+tokens and $0.0009942. Both gateway `/v1/tools/search` and pass-through
+`/api/deepseek/v1/tools/search` returned 404. Hosted tools cannot be declared
+alongside the coding functions and lack a verified whole-request cost cap.
+
+`auto` tries Firecrawl credentials, then dedicated DeepSeek search credentials,
+then `keyless`. `internal/search/keyless.go` reads titles, links and descriptions
+from Bing RSS and Markdown from Jina Reader without authentication. Live GCoder
+verified both with Respan. RSS relevance varies; use Firecrawl when available.
 
 ## FreeInference live check — 2026-12-15
 

@@ -9,7 +9,7 @@ DeepSeek Flash via Respan is the benchmark default. See the
 - **Explore and edit:** rooted `ls`, `find`, `grep`, `stat`, `read`, `write` and `edit`. [Examples](#exploring-a-project)
 - **Plan and follow up:** automatic prompt todos, project instructions and on-demand skills. [Project setup](#project-instructions-and-skills)
 - **Run and verify:** shell permissions, timeouts and managed [background servers](#try-a-background-server).
-- **Research:** switch between Firecrawl and DeepSeek with [one setting](#switching-web-providers).
+- **Research:** switch between Firecrawl, DeepSeek and keyless search with [one setting](#switching-web-providers).
 - **Measure:** private [session records](#session-records), cache accounting and a persistent DeepSeek budget.
 
 See the [build log and screenshots guide](docs/progression.md) for the story,
@@ -232,6 +232,12 @@ DEEPSEEK_API_KEY=
 DEEPSEEK_SEARCH_API_KEY=
 ```
 
+- `auto` (example config): use `FIRECRAWL_API_KEY` first, then a dedicated
+  `DEEPSEEK_SEARCH_API_KEY`, otherwise `keyless`. Selection happens once at
+  startup. Explicit provider choices still require their own credentials.
+- `keyless`: public queries go to Bing RSS and public URLs to Jina Reader.
+  No account needed. Results can be broad or rate-limited. Set a Firecrawl
+  key for better search quality. No model credentials go to either service.
 - `firecrawl`: Firecrawl v2 Search and Scrape. Requires `FIRECRAWL_API_KEY`.
   Checks remaining credits before each call. Basic search uses two credits
   for up to ten results; a basic HTML fetch uses one. PDF parsing is limited to one page.
@@ -248,7 +254,7 @@ Only the selected search provider needs credentials.
 Try: **Search for the Loco Rust framework, fetch the official homepage and cite the URL.**
 The model sends `web_search` a `query` and optional `limit` (1–10, default 5),
 or `web_fetch` a public `url`. Queries and URLs go to the selected service.
-There is no automatic fallback. Each session allows ten combined web requests.
+Failed requests are never rerouted. Each session allows ten combined web requests.
 `web.jsonl` records the provider, operation, success and applicable DeepSeek charge.
 Firecrawl credits are separate from the DeepSeek dollar budget.
 
@@ -394,7 +400,9 @@ paired with the chosen URL. The existing `DEEPSEEK_API_KEY` setting still works
 when using the configured base URL. Use `MODEL_API_KEY` when overriding the host.
 
 Direct Flash and the two pinned Respan routes use the Flash spending limit.
-Respan estimates use the direct Flash rate card; confirm gateway pricing and
+Respan estimates use the peak Flash rate card. `usage.jsonl` includes
+`respan_log_id` when supplied for [actual cost lookup](https://www.respan.ai/docs/ai-gateway/spend/usage-accounting).
+Check gateway pricing and
 reconcile Respan request costs before relying on that estimate. For other live
 models and endpoints the harness records usage, shows cost as unknown and does
 not enforce a dollar cap. `--max-turns` still applies.
@@ -441,7 +449,7 @@ The SDK adapter is scoped to one assistant tool batch.
   five-minute HTTP timeout. `--thinking auto` uses `high` for unprefixed Flash and omits
   reasoning options for other models. Explicit `low`, `high` or `max` sends
   `reasoning_effort`. `none` disables [Flash thinking](https://api-docs.deepseek.com/guides/thinking_mode/)
-  and omits reasoning options elsewhere. Stable system message and ordered
+  including on Respan, and omits reasoning options elsewhere. Stable system message and ordered
   schemas; append-only messages between checkpoints. `--context-limit` / `CONTEXT_LIMIT` sets
   the token window (maximum 1M). Exact `gpt-4o` and `gpt-4o-mini` IDs default
   to 128K; other IDs default to 1M. Set this explicitly for smaller models.
