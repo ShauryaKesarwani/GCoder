@@ -225,6 +225,11 @@ func skillSchema() deepseek.Tool {
 }
 
 func (g *Guidance) Load(arguments string) (string, error) {
+	text, err := g.loadText(arguments)
+	return Bound(text), err
+}
+
+func (g *Guidance) loadText(arguments string) (string, error) {
 	var args struct {
 		Name string
 		Path *string
@@ -264,6 +269,5 @@ func (g *Guidance) Load(arguments string) (string, error) {
 		defer dir.Close()
 		root = dir
 	}
-	text, err := load(root, file)
-	return Bound(text), err
+	return load(root, file)
 }

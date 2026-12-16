@@ -19,6 +19,7 @@ type capture struct {
 	truncated  bool
 	pending    []byte
 	streamed   int
+	limit      int
 	clean      func(string) string
 	live       func(string)
 }
@@ -28,14 +29,15 @@ func (out *capture) Write(data []byte) (int, error) {
 	defer out.mu.Unlock()
 	size := len(data)
 	out.stream(data)
-	first := min(outputBytes/2-len(out.head), size)
+	half := max(outputBytes, out.limit) / 2
+	first := min(half-len(out.head), size)
 	out.head = append(out.head, data[:first]...)
 	data = data[first:]
-	if len(data)+len(out.tail) > outputBytes/2 {
+	if len(data)+len(out.tail) > half {
 		out.truncated = true
-		keep := max(0, outputBytes/2-len(data))
+		keep := max(0, half-len(data))
 		out.tail = append(out.tail[:0], out.tail[len(out.tail)-keep:]...)
-		data = data[max(0, len(data)-outputBytes/2):]
+		data = data[max(0, len(data)-half):]
 	}
 	out.tail = append(out.tail, data...)
 	return size, nil

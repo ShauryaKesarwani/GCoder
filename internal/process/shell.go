@@ -15,8 +15,9 @@ import (
 
 // Detect selects one shell at startup. Never retry a failed command in another shell.
 type Shell struct {
-	Name string
-	Path string
+	Name         string
+	Path         string
+	CaptureBytes int
 }
 
 // LookPath rejects programs found via a relative PATH entry. In particular,
@@ -31,7 +32,7 @@ func executable(name string) string {
 
 func Runtimes() []string {
 	var names []string
-	for _, name := range []string{"git", "go", "cargo", "rustc", "python3", "python", "node", "npm", "curl"} {
+	for _, name := range []string{"git", "go", "cargo", "rustc", "rustup", "loco", "python3", "python", "node", "npm", "curl", "winget", "brew", "apt-get", "dnf", "pacman"} {
 		if executable(name) != "" {
 			names = append(names, name)
 		}
@@ -88,7 +89,7 @@ func (shell Shell) launch(ctx context.Context, dir, command string, output *capt
 func (shell Shell) Run(ctx context.Context, dir, command string, timeout time.Duration, clean func(string) string, live func(string)) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	output := &capture{clean: clean, live: live}
+	output := &capture{clean: clean, live: live, limit: shell.CaptureBytes}
 	cmd, cleanup, err := shell.launch(ctx, dir, command, output)
 	if err != nil {
 		return "", err

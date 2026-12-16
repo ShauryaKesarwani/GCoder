@@ -64,6 +64,8 @@ func (run *Run) Start() error {
 	// Background processes belong to the conversation, not an individual turn.
 	run.Tools.Jobs = &process.Jobs{}
 	run.Tools.Todos = &tools.Todos{}
+	run.Tools.Outputs = &tools.Outputs{Dir: run.Log.Dir}
+	run.Tools.Shell.CaptureBytes = 1 << 20
 	run.Tools.Guidance, err = tools.NewGuidance(run.Tools.Root)
 	if err != nil {
 		return err

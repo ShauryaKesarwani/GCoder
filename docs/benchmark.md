@@ -48,15 +48,22 @@ estimates, total calls, input/output tokens, wall time and success evidence.
 
 At 85% estimated or reported usage, GCoder attempts a deterministic local
 checkpoint immediately after the frozen system message. It retains user
-instructions, question exchanges and the latest exchange intact, including
-tool IDs/results. It summarizes older exchanges as recent actions and current
-todo state, omitting old bulk outputs and reasoning. No summary API call.
+instructions and question answers. It walks backwards through the active
+prompt, keeping whole exchanges up to a byte budget of `min(60 KiB, context
+limit / 5)` and always keeping the latest batch. Older tool results become
+references; a mixed batch with a question retains all IDs but replaces stale
+sibling results with notes. The checkpoint summarizes up to 12 recent actions
+and the current todo state. No summary API call.
 The original sanitized transcript remains append-only. A checkpoint requires
 more than 512 bytes of savings. Oversized retained content can still stop a run.
 
 The changed prefix can cost cache hits on the next call. `session.jsonl`
 records the boundary and byte counts; compare native usage immediately before
 and after, including **every** call in the score. If none occurred, say so.
+
+Before compaction, long results already use [bounded previews](../README.md#large-tool-results).
+Reducing replay bytes and improving hit rate are different objectives: fewer
+replayed tokens can lower cost even when the percentage of hits falls.
 
 ## Agent task (pass as user prompt, not hardcoded in engine)
 See [task.md](../benchmark/task.md). SQLite, numeric IDs, same-origin HTML,

@@ -42,7 +42,7 @@ func (tools Registry) bash(ctx context.Context, arguments string) (string, error
 			result, err = tools.Jobs.Status(args.ProcessID)
 		}
 		if err == nil && tools.Live != nil {
-			tools.Live(result + "\n")
+			tools.Live(Bound(result) + "\n")
 		}
 		return result, err
 	case "", "run", "start":

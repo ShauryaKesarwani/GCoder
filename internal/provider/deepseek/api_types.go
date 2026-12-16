@@ -29,6 +29,7 @@ type Message struct {
 	Reasoning *string `json:"reasoning_content,omitempty"`
 	Calls     []Call  `json:"tool_calls,omitempty"`
 	CallID    string  `json:"tool_call_id,omitempty"`
+	Archived  bool    `json:"-"` // Local marker: a retained sibling is already a checkpoint note.
 }
 
 // Tool advertises a function and its argument schema to the model.

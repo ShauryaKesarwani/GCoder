@@ -52,8 +52,13 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 				}
 			}
 		}
-		result = tools.Bound(run.Log.Clean(result))
-		switch run.repeats.observe(function, result) {
+		result = run.Log.Clean(result)
+		repeats := run.repeats.observe(function, result)
+		if function.Name != "read_output" && function.Name != "question" {
+			result = run.Tools.Outputs.Preview(run.Log.Clean(excerpt(function.Name)), result)
+		}
+		result = tools.Bound(result)
+		switch repeats {
 		case 3:
 			result += "\nRepeated identical action. Change approach or finish."
 		case 5:

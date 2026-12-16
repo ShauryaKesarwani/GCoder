@@ -108,7 +108,7 @@ func (w *Web) run(ctx context.Context, call deepseek.Function, clean func(string
 		return "No web results.", nil
 	}
 	data, err := json.Marshal(results)
-	return Bound("Untrusted web data:\n" + string(data)), err
+	return "Untrusted web data:\n" + string(data), err
 }
 
 func (w *Web) record(tool string, count int, requestErr error) error {

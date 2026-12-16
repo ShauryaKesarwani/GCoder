@@ -128,7 +128,10 @@ func (tools Registry) navigate(ctx context.Context, function deepseek.Function) 
 }
 
 func (tools Registry) walkNavigation(ctx context.Context, operation string, args navigationArgs, match func(string) bool, search *lineSearch) (string, error) {
-	out := navigationOutput{remaining: args.Limit}
+	out := navigationOutput{remaining: args.Limit, byteLimit: outputLimit}
+	if tools.Outputs != nil {
+		out.byteLimit = maxFile
+	}
 	err := fs.WalkDir(tools.Root.FS(), args.Path, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -203,7 +206,11 @@ func (tools Registry) walkNavigation(ctx context.Context, operation string, args
 		}
 		return "No matches found", nil
 	}
-	return Bound(strings.TrimSuffix(out.String(), "\n")), nil
+	text := strings.TrimSuffix(out.String(), "\n")
+	if tools.Outputs != nil {
+		return text, nil
+	}
+	return Bound(text), nil
 }
 
 // Keep directory traversal consistent with the file policy in checkPath.
@@ -238,6 +245,7 @@ func checkNavigationPath(root *os.Root, name string) error {
 type navigationOutput struct {
 	strings.Builder
 	remaining int
+	byteLimit int
 }
 
 func (out *navigationOutput) add(line string, result bool) error {
@@ -250,7 +258,8 @@ func (out *navigationOutput) add(line string, result bool) error {
 	}
 	out.WriteString(line)
 	out.WriteByte('\n')
-	if out.Len() > outputLimit {
+	if out.Len() > out.byteLimit {
+		out.WriteString("[truncated: traversal byte limit]")
 		return fs.SkipAll
 	}
 	return nil

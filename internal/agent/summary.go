@@ -51,7 +51,7 @@ func (run *Run) Finish(reason error) error {
 		run.stats.Termination = reason.Error()
 	}
 	run.stats.print(run.Progress)
-	return errors.Join(reason, run.Log.Write("summary.json", run.stats))
+	return errors.Join(reason, run.Log.Write("summary.json", run.stats), run.Tools.Outputs.Close())
 }
 
 func (stats summary) print(output io.Writer) {

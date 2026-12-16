@@ -22,6 +22,7 @@ type Registry struct {
 	Web             *Web
 	Guidance        *Guidance
 	Todos           *Todos
+	Outputs         *Outputs
 	Timeout         time.Duration
 	AllowedCommands []string
 	Confirm         func(context.Context, string) (bool, error)
@@ -33,6 +34,8 @@ type Registry struct {
 // Run dispatches one model request. Only explicitly listed tools can execute.
 func (tools Registry) Run(ctx context.Context, function deepseek.Function) (string, error) {
 	switch function.Name {
+	case "read_output":
+		return tools.Outputs.read(function.Arguments)
 	case "question":
 		return tools.question(ctx, function.Arguments)
 	case "read":
@@ -51,6 +54,9 @@ func (tools Registry) Run(ctx context.Context, function deepseek.Function) (stri
 	case "load_skill":
 		if tools.Guidance == nil {
 			return "", errors.New("no skills in this session")
+		}
+		if tools.Outputs != nil {
+			return tools.Guidance.loadText(function.Arguments)
 		}
 		return tools.Guidance.Load(function.Arguments)
 	case "bash":
@@ -99,7 +105,7 @@ func (tools Registry) read(arguments string) (string, error) {
 		if lineNumber < args.Offset {
 			continue
 		}
-		if lineNumber-args.Offset >= args.Limit || output.Len() >= outputLimit {
+		if lineNumber-args.Offset >= args.Limit || tools.Outputs == nil && output.Len() >= outputLimit {
 			fmt.Fprintf(&output, "\n[more at offset %d]", lineNumber)
 			break
 		}

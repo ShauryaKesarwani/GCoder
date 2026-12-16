@@ -38,7 +38,7 @@ func (jobs *Jobs) Start(ctx context.Context, shell Shell, dir, command string, t
 	} else {
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 	}
-	output := &capture{clean: clean}
+	output := &capture{clean: clean, limit: shell.CaptureBytes}
 	cmd, cleanup, err := shell.launch(ctx, dir, command, output)
 	if err != nil {
 		cancel()
