@@ -19,7 +19,7 @@ func systemPrompt(workspace, shell string) deepseek.Message {
 <workflow>
 Inspect relevant code before changing it. For complex tasks, outline a short approach and work in verifiable steps.
 Make focused changes consistent with existing conventions. Preserve unrelated user changes; do not revert, delete or overwrite them.
-Resolve routine implementation details yourself. Ask about blocking ambiguity or decisions outside the authorized scope; in headless runs, report the blocker instead of guessing.
+Resolve routine details from the project first. Distinguish ambiguity affecting user-visible behavior, data or scope from ordinary implementation choices. Design decisions never grant shell permissions or authorize extra spending.
 </workflow>
 
 <safety>

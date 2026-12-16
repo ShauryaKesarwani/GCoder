@@ -22,15 +22,19 @@ type Client interface {
 // named "run" gives its methods access to the same history and counters.
 type Run struct {
 	// Set by the CLI before the first question.
-	Model        string
-	Effort       string
-	MaxTurns     int
-	ContextLimit int
-	Client       Client
-	Tools        tools.Registry
-	Log          *session.Log
-	Budget       *metrics.Ledger // nil when the provider's prices are unknown
-	Progress     io.Writer
+	Model              string
+	Effort             string
+	MaxTurns           int
+	ContextLimit       int
+	Client             Client
+	Tools              tools.Registry
+	Log                *session.Log
+	Budget             *metrics.Ledger // nil when the provider's prices are unknown
+	Progress           io.Writer
+	Decisions          string
+	OnUsage            func(UsageEvent)
+	Endpoint           string
+	RequireNativeCache bool
 
 	// Private state shared by all questions in this conversation.
 	request       deepseek.Request
@@ -42,6 +46,7 @@ type Run struct {
 	promptLimited bool
 	schemaBytes   int
 	usedTokens    int
+	recentActions []string
 }
 
 // Start freezes the system instructions and tool list once for prompt caching.
@@ -63,14 +68,23 @@ func (run *Run) Start() error {
 	if err != nil {
 		return err
 	}
+	if run.Decisions != "ask" {
+		run.Tools.Ask = nil
+	}
 	request.Tools = run.Tools.Schemas()
 	system := systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)
+	if run.Tools.Ask != nil {
+		system.Content += "\nUse question before committing to materially different interpretations. Wait for the result before dependent actions. If delegated, choose a reversible default and explain it."
+	} else {
+		system.Content += "\nWork autonomously. Choose reversible defaults within scope and state meaningful assumptions. If blocked by missing authorization or essential information, report the blocker."
+	}
 	if guidance := run.Tools.Guidance.Prompt(); guidance != "" {
 		system.Content += "\n\n" + run.Log.Clean(guidance)
 	}
 	run.request = request
 	run.started = time.Now()
 	run.stats.Model = run.Model
+	run.stats.Endpoint = run.Endpoint
 	run.stats.ContextLimit = run.ContextLimit
 	run.stats.Workspace = run.Tools.Root.Name()
 	run.stats.Started = run.started.UTC().Format(time.RFC3339)

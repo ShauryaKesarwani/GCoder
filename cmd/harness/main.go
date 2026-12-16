@@ -73,11 +73,14 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 		fmt.Fprintln(progress, "shell:", shell.Name, "(foreground and background)")
 	}
 	conversation := agent.Run{
-		Model:        settings.Model,
-		Effort:       settings.Effort,
-		MaxTurns:     settings.MaxTurns,
-		ContextLimit: settings.ContextLimit,
-		Client:       deepseek.New(settings.URL, settings.Key),
+		Endpoint:           settings.URL + "/chat/completions",
+		RequireNativeCache: settings.Respan,
+		Decisions:          settings.Decisions,
+		Model:              settings.Model,
+		Effort:             settings.Effort,
+		MaxTurns:           settings.MaxTurns,
+		ContextLimit:       settings.ContextLimit,
+		Client:             deepseek.New(settings.URL, settings.Key),
 		Tools: tools.Registry{
 			Root: root, Shell: shell, Timeout: settings.CommandTimeout,
 			AllowedCommands: settings.AllowedCommands,
@@ -103,7 +106,11 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 		if settings.Paid {
 			fmt.Fprintln(progress, "Enter sends your prompt to", log.Clean(settings.URL), "(live API; charges may apply).")
 		}
-		err = chat(ctx, &conversation, input, output)
+		if settings.UI {
+			err = richChat(ctx, &conversation, input, output)
+		} else {
+			err = plainChat(ctx, &conversation, input, output)
+		}
 	} else {
 		var answer string
 		answer, err = conversation.Execute(ctx, settings.Prompt)

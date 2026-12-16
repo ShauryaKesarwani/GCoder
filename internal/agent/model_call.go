@@ -11,7 +11,15 @@ import (
 	"gcoder/internal/provider/deepseek"
 )
 
-// Fit a reply into the remaining conversation window without rewriting history.
+// UsageEvent is a read-only snapshot sent to the terminal after a model response.
+type UsageEvent struct {
+	Calls                         int
+	Prompt, Output                int64
+	CacheRate                     *float64
+	ContextEstimate, ContextLimit int
+}
+
+// Fit a reply into the remaining conversation window.
 func (run *Run) requestBody() ([]byte, error) {
 	body, err := json.Marshal(run.request)
 	if err != nil {
@@ -28,6 +36,17 @@ func (run *Run) requestBody() ([]byte, error) {
 		run.schemaBytes = len(schemas)
 	}
 	estimate := len(body) - run.schemaBytes/2 + 32*len(run.request.Messages)
+	if max(estimate, run.usedTokens) >= run.ContextLimit*85/100 {
+		if changed, err := run.compact(len(body)); err != nil {
+			return nil, err
+		} else if changed {
+			body, err = json.Marshal(run.request)
+			if err != nil {
+				return nil, err
+			}
+			estimate = len(body) - run.schemaBytes/2 + 32*len(run.request.Messages)
+		}
+	}
 	run.stats.ContextEstimate = max(estimate, run.usedTokens) + min(4096, run.ContextLimit/16)
 	remaining := run.ContextLimit - run.stats.ContextEstimate
 	if remaining < 256 {
@@ -35,8 +54,8 @@ func (run *Run) requestBody() ([]byte, error) {
 	}
 	// A short context can still fit another answer, but not a full 8K output.
 	// The message prefix stays unchanged; only the response ceiling shrinks.
-	if remaining < run.request.MaxTokens {
-		run.request.MaxTokens = remaining
+	if limit := min(8192, remaining); limit != run.request.MaxTokens {
+		run.request.MaxTokens = limit
 		return json.Marshal(run.request)
 	}
 	return body, nil
@@ -76,6 +95,7 @@ func (run *Run) callModel(ctx context.Context) (deepseek.Message, error) {
 
 func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time.Duration, reserved int64, callErr error) error {
 	record := map[string]any{
+		"endpoint": run.Endpoint, "compactions": run.stats.Compactions,
 		"prompt_number": run.stats.Prompts, "call_in_prompt": run.promptCalls,
 		"model": run.Model, "thinking": run.Effort, "id": response.ID,
 		"latency_ms": elapsed.Milliseconds(), "cost_nano_usd": nil,
@@ -97,7 +117,15 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 	}
 
 	run.stats.Turns++
+	// The benchmark requires native DeepSeek counters, never inferred misses.
+	if run.RequireNativeCache {
+		response.Usage.PromptDetails.Cached = nil
+	}
 	cost := run.stats.Add(response.Usage, reserved)
+	if run.OnUsage != nil {
+		s := run.stats
+		run.OnUsage(UsageEvent{Calls: s.Calls, Prompt: s.Prompt, Output: s.Output, CacheRate: s.CacheRate, ContextEstimate: s.ContextEstimate, ContextLimit: s.ContextLimit})
+	}
 	var settlementError error
 	if run.Budget != nil {
 		*run.stats.CostNanoUSD += cost
@@ -111,6 +139,7 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 		return err
 	}
 	record["usage"] = fields["usage"]
+	record["native_cache"] = response.Usage.Hit != nil && response.Usage.Miss != nil && !thisCall.MissingCache
 	record["cache_rate"] = thisCall.CacheRate
 	usageError := run.Log.Write("usage.jsonl", record)
 	logError := run.Log.Write("session.jsonl", map[string]any{"response": json.RawMessage(raw)})
@@ -119,6 +148,9 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 	}
 	if thisCall.MissingTokens && run.Budget != nil {
 		return errors.New("missing or invalid usage; retained reservation")
+	}
+	if run.RequireNativeCache && thisCall.MissingCache {
+		return errors.New("missing or inconsistent prompt_cache_hit_tokens / prompt_cache_miss_tokens; check Respan pass-through before another run")
 	}
 	if thisCall.Prompt+thisCall.Output > int64(run.ContextLimit) || thisCall.Output > int64(run.request.MaxTokens) {
 		return errors.New("provider token limits exceeded")

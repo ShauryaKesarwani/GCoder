@@ -1,7 +1,8 @@
 # GCoder
 
 Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
-DeepSeek Flash is the default and the required benchmark model.
+DeepSeek Flash via Respan is the benchmark default. See the
+[interviewer quick reference](docs/features.md) and [benchmark guide](docs/benchmark.md).
 
 ### Features at a glance
 
@@ -19,13 +20,19 @@ The [search notes](docs/personal_docs/search.md) cover provider APIs and pricing
 
 ## Build and run
 
-Go 1.25+. Linux and macOS use the standard library. Windows also uses
+Go 1.25+. The optional full-screen UI uses Bubble Tea and Glamour. Windows uses
 `golang.org/x/sys/windows` for process management. From the repository root:
 
 ```sh
 go build -o harness ./cmd/harness
 ./harness run
 ```
+
+`./harness run --ui` opens a scrollable Markdown chat with a multiline
+composer and live usage footer. Both terminals default to `--decisions ask`:
+the model can offer choices with a recommendation and a delegation option.
+Use `--decisions auto` to delegate routine design choices for the session.
+One-shot tasks use auto and never wait for answers. Neither mode grants shell approval.
 
 For a live endpoint, configure the model, URL and key in `.env` first (see
 [Selecting a model](#selecting-a-model)). The CLI reads `.env` automatically.
@@ -335,6 +342,12 @@ Omit `--prompt` to chat with that same local mock from a terminal.
 
 ## Selecting a model
 
+With no overrides the CLI uses `https://gateway.respan.ai/v1`,
+`deepseek/deepseek-flash` and `RESPAN_API_KEY`. For the separate pass-through
+route set `MODEL_BASE_URL=https://api.respan.ai/api/deepseek/v1` and
+`MODEL_NAME=deepseek-flash`. Both require native DeepSeek cache counters.
+Existing explicit FreeInference URL/model settings take precedence over defaults.
+
 Set `MODEL_BASE_URL` and `MODEL_NAME` together in `.env`. Use the provider's
 base path, including `/v1` if required; GCoder appends `/chat/completions`.
 The model must support function tools and non-streaming Chat Completions.
@@ -351,7 +364,9 @@ endpoint. Live traffic requires HTTPS. Keep the provider key
 paired with the chosen URL. The existing `DEEPSEEK_API_KEY` setting still works
 when using the configured base URL. Use `MODEL_API_KEY` when overriding the host.
 
-Only official DeepSeek Flash runs use the Flash spending limit. For other live
+Direct Flash and the two pinned Respan routes use the Flash spending limit.
+Respan estimates use the direct Flash rate card; confirm gateway pricing and
+reconcile Respan request costs before relying on that estimate. For other live
 models and endpoints the harness records usage, shows cost as unknown and does
 not enforce a dollar cap. `--max-turns` still applies.
 
@@ -393,18 +408,19 @@ The SDK adapter is scoped to one assistant tool batch.
 - Flags override environment, then simple `KEY=value` entries from `.env` in
   the launch directory. See `.env.example`. Mock mode uses numeric loopback
   HTTP only and sends no auth header.
-- Default model `deepseek-flash`, 60 model calls **per prompt**, up to 8,192 output tokens per call,
-  five-minute HTTP timeout. `--thinking auto` uses `high` for Flash and omits
+- Default model `deepseek/deepseek-flash`, 60 model calls **per prompt**, up to 8,192 output tokens per call,
+  five-minute HTTP timeout. `--thinking auto` uses `high` for unprefixed Flash and omits
   reasoning options for other models. Explicit `low`, `high` or `max` sends
   `reasoning_effort`. `none` disables [Flash thinking](https://api-docs.deepseek.com/guides/thinking_mode/)
   and omits reasoning options elsewhere. Stable system message and ordered
-  schemas; append-only messages. `--context-limit` / `CONTEXT_LIMIT` sets
+  schemas; append-only messages between checkpoints. `--context-limit` / `CONTEXT_LIMIT` sets
   the token window (maximum 1M). Exact `gpt-4o` and `gpt-4o-mini` IDs default
   to 128K; other IDs default to 1M. Set this explicitly for smaller models.
   The estimate uses encoded bytes, a discount for fixed English schemas,
   framing slack and prior reported usage. It is not a tokenizer. GCoder shrinks
   the response allowance and stops before calling when fewer than 256 estimated
-  tokens remain. It never silently rewrites history.
+  tokens remain. At 85% pressure it first attempts a [local checkpoint](docs/benchmark.md#compaction).
+  The private transcript stays append-only.
 - Use relative paths with `/`. Native tools use `os.Root`, reject symlinks,
   `.git` and real `.env` paths, and handle text up to 1 MiB. Reads default to
   200 lines; tool output is capped at 16 KiB. Edits take one unique
@@ -414,7 +430,8 @@ The SDK adapter is scoped to one assistant tool batch.
   Costs are conservative accounting estimates, not invoices. Reserve the full
   context as misses plus output ($0.3098304) before each call. Stop if this
   would exceed 96% of the cumulative cap (at most $5). Uncertain requests
-  retain their reservation. No automatic retries. Paid ledger: `~/.gcoder/spent`,
+  retain their reservation. No automatic retries. Paid ledger: `~/.gcoder/spent`
+  (Respan: `~/.gcoder/respan/spent`),
   independent of log location. Concurrent runs sharing a ledger fail closed;
   after a crash verify no active run and reconcile charges before clearing a stale lock.
 - Private session directories under `STATE_DIR` (default `~/.gcoder`, separate

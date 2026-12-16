@@ -1,9 +1,67 @@
 # Assignment and acceptance criteria
 
-From Prathamesh, Not Your Idea. Deadline Tuesday 22 December 2026 EOD IST. Budget US$5 DeepSeek credit; assume cumulative until he confirms otherwise. Use only provided credits. May use AI assistants for harness development, but explain every component. No hand-editing generated application code. Primary score: prompt-cache hit tokens / (hit+miss) summed over whole run. Secondary: success, total USD, turns, input/output tokens, wall time. Raw usage logs required.
+Deadline Tuesday 22 December 2026 EOD IST. The [original assignment](assignment.md)
+plus the interviewer's follow-up require a **fresh cold run**, **$5 Respan credit
+for the final run**, minimal development spend, context compaction and a minimal
+browser frontend. One-shot is sufficient; equivalent Pi tool capabilities are
+accepted. No manual edits to generated code.
+
+## Linux runbook
+
+1. Build `go build -o harness ./cmd/harness`. Run `benchmark/run.sh` without
+   arguments for preflight. Check Rust, Git, curl, Python 3.10+, SQLite build
+   dependencies and a free port 5150. The command list targets Loco CLI 1.4.0;
+   confirm `loco new --help` locally. The REST wizard maps to database enabled,
+   `--bg async --assets none`. No UI framework is required.
+2. `python3 benchmark/rehearse.py` uses a mock model, fake generator and test
+   commands, a real local HTTP fixture and curl. It checks failure → edit →
+   retry → server → CRUD → cleanup. It does not test Rust or spend credits.
+3. Before spending, confirm balance, rate bounds, actual context and usage with
+   a separately authorized small smoke request, using a different prompt.
+   Export `RESPAN_API_KEY` privately. The primary endpoint is
+   `https://gateway.respan.ai/v1/chat/completions`, model `deepseek/deepseek-flash`.
+   If native counters are absent, stop and test the separate pass-through
+   `https://api.respan.ai/api/deepseek/v1/chat/completions` with `deepseek-flash`.
+   No automatic paid retries. The pass-through model spelling needs live confirmation.
+4. After approval, use `benchmark/run.sh --live` or `--live-pass-through` for
+   the verified route. The launcher ignores `.env`, disables search, creates
+   an empty directory and passes [only these exact commands](../benchmark/commands.txt).
+   Record initial tool versions, global skills, Cargo cache and spend. Do not
+   warm the prompt. The persistent Respan ledger includes earlier smoke charges,
+   so its effective allowance can be lower than $5. Never clear it to retry.
+5. Save the printed workspace and private session path. Independently run
+   `benchmark/gcoder-check --project /path/to/workspace/notes` with Cargo on
+   PATH. Save stdout, stderr and exit status. Open `/` on a running server and
+   check create, refresh, edit and delete in a browser separately.
+
+## Scoring
+
+For every call preserve `usage.jsonl` with endpoint, request ID, raw usage,
+timing, compaction count and estimated cost. Require native nonnegative
+`prompt_cache_hit_tokens` and `prompt_cache_miss_tokens` that sum to
+`prompt_tokens`. Report `sum(hit)/(sum(hit)+sum(miss))`, not a mean of rates.
+Missing counters invalidate the score; OpenAI cached-token inference is only
+for other providers. Report actual USD from Respan logs alongside local
+estimates, total calls, input/output tokens, wall time and success evidence.
+
+## Compaction
+
+At 85% estimated or reported usage, GCoder attempts a deterministic local
+checkpoint immediately after the frozen system message. It retains user
+instructions, question exchanges and the latest exchange intact, including
+tool IDs/results. It summarizes older exchanges as recent actions and current
+todo state, omitting old bulk outputs and reasoning. No summary API call.
+The original sanitized transcript remains append-only. A checkpoint requires
+more than 512 bytes of savings. Oversized retained content can still stop a run.
+
+The changed prefix can cost cache hits on the next call. `session.jsonl`
+records the boundary and byte counts; compare native usage immediately before
+and after, including **every** call in the score. If none occurred, say so.
 
 ## Agent task (pass as user prompt, not hardcoded in engine)
-Autonomously create a Rust Notes REST API with Loco (`loco new`, REST API template, SQLite acceptable). Model `notes`: id, title, body, created_at. Implement POST /api/notes, GET /api/notes, GET /api/notes/:id, PUT /api/notes/:id, DELETE /api/notes/:id. Write tests for every endpoint; run `cargo test`, fix failures until passing. Start server, make real curl requests verifying each endpoint, stop server. No manual changes. Include final verification in todo list, report actual evidence and unresolved errors. Use normal CRUD semantics; authentication and generator permission pending clarification; don't silently impose extra requirements.
+See [task.md](../benchmark/task.md). SQLite, numeric IDs, same-origin HTML,
+JSON response shapes, local unauthenticated notes and port 5150 are practical
+implementation choices for repeatable checks, not extra interviewer requirements.
 
 ## Verification
 Agent must run tests and live HTTP checks itself; external verifier is additional evidence only. Provide optional independent command/script outside generated project that runs cargo tests, starts server, waits for readiness with timeout, exercises create/list/get/update/delete and verifies persisted fields and deletion, then stops server even on failure. Adapt to actual generated server configuration without changing app code. Record exit status, responses and artifacts. If verifier fails, report incomplete or resume agent under remaining budget; no hand fixes. Keep benchmark task-specific code out of general engine.
@@ -19,6 +77,3 @@ Agent must run tests and live HTTP checks itself; external verifier is additiona
 2. Agent-generated Rust/Loco project.
 3. Raw sanitized usage logs and final metrics for best successful run; retain evidence of total development spend as appropriate.
 4. One-page write-up: what improved cache reuse, measured results, what failed, next steps. Do not invent numbers or claim unrun tests.
-
-## Unresolved questions
-Budget scope asked; assume cumulative. Confirm if needed: cold vs warm cache evaluation, unseen tasks, allowed dependency preinstallation and Loco generators, auth requirements, target platform, SDK restrictions (we chose raw HTTP regardless). Current provider model/thinking/search fields, costs and limits must be checked against official docs before paid requests. No API key or live benchmark has been provided/executed in this planning step.

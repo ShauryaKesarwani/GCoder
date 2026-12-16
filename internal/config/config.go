@@ -19,6 +19,9 @@ import (
 )
 
 const endpoint = "https://api.deepseek.com"
+const RespanGateway = "https://gateway.respan.ai/v1"
+const RespanPassThrough = "https://api.respan.ai/api/deepseek/v1"
+const RespanModel = "deepseek/deepseek-flash"
 const DefaultWorkspace = "./work"
 
 type Config struct {
@@ -27,6 +30,9 @@ type Config struct {
 	LedgerDir       string
 	Prompt          string
 	Interactive     bool
+	UI              bool
+	Decisions       string
+	Respan          bool
 	CommandTimeout  time.Duration
 	AllowedCommands []string
 
@@ -65,7 +71,9 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	state := flags.String("state-dir", "", "private state outside the workspace")
 	flags.StringVar(&settings.Prompt, "prompt", "", "one task (default: terminal conversation or piped stdin)")
 	file := flags.String("prompt-file", "", "task file")
-	flags.StringVar(&settings.URL, "base-url", endpoint, "OpenAI-compatible base URL, including /v1 if required")
+	flags.StringVar(&settings.URL, "base-url", RespanGateway, "OpenAI-compatible base URL, including /v1 if required")
+	flags.BoolVar(&settings.UI, "ui", false, "use the full-screen interactive terminal")
+	decisions := flags.String("decisions", "", "ask or auto (default: ask in chat, auto in one-shot)")
 	model := flags.String("model", deepseek.Model, "chat completion model ID")
 	flags.BoolVar(&settings.Paid, "allow-paid", false, "authorize live HTTPS requests for a one-shot task")
 	effort := flags.String("thinking", "auto", "auto, none, low, high, max")
@@ -122,11 +130,29 @@ func Parse(args []string, input io.Reader) (Config, error) {
 		settings.Workspace = paths[0]
 	}
 	settings.State = value("state-dir", "STATE_DIR", *state)
-	base := strings.TrimRight(get("MODEL_BASE_URL", endpoint), "/")
+	if settings.UI && !settings.Interactive {
+		return settings, errors.New("--ui requires interactive terminal input")
+	}
+	settings.Decisions = value("decisions", "DECISIONS", *decisions)
+	if settings.Decisions == "" {
+		settings.Decisions = "auto"
+		if settings.Interactive {
+			settings.Decisions = "ask"
+		}
+	}
+	if settings.Decisions != "auto" && (settings.Decisions != "ask" || !settings.Interactive) {
+		return settings, errors.New("decisions must be auto or, in interactive mode, ask")
+	}
+	base := strings.TrimRight(get("MODEL_BASE_URL", RespanGateway), "/")
 	if !set["base-url"] {
 		settings.URL = base
 	}
 	settings.Effort = value("thinking", "THINKING", *effort)
+	settings.URL = strings.TrimRight(settings.URL, "/")
+	settings.Respan = settings.URL == RespanGateway || settings.URL == RespanPassThrough
+	if settings.URL == RespanGateway && !set["model"] {
+		*model = RespanModel
+	}
 	settings.Model = strings.TrimSpace(value("model", "MODEL_NAME", *model))
 	if settings.Model == "" || strings.ContainsAny(settings.Model, "\r\n\t") {
 		return settings, errors.New("provide a nonempty model ID via MODEL_NAME or --model")
@@ -158,12 +184,27 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	legacyKey := strings.TrimSpace(get("DEEPSEEK_API_KEY", ""))
 	firecrawl := strings.TrimSpace(get("FIRECRAWL_API_KEY", ""))
 	searchKey := strings.TrimSpace(get("DEEPSEEK_SEARCH_API_KEY", ""))
-	settings.Redactions = []string{key, legacyKey, firecrawl, searchKey}
+	respanKey := strings.TrimSpace(get("RESPAN_API_KEY", ""))
+	settings.Redactions = []string{key, legacyKey, firecrawl, searchKey, respanKey}
 	if err := settings.configureEndpoint(base, key, legacyKey); err != nil {
 		return settings, err
 	}
 	// A loopback model must never be able to trigger a live search.
 	if settings.Paid {
+		if settings.Respan {
+			expected := deepseek.Model
+			if settings.URL == RespanGateway {
+				expected = RespanModel
+			}
+			if settings.Model != expected {
+				return settings, fmt.Errorf("Respan Flash route requires --model %s", expected)
+			}
+			if respanKey == "" {
+				return settings, errors.New("Respan requires RESPAN_API_KEY")
+			}
+			settings.Key = respanKey
+			settings.FlashPricing = true
+		}
 		searchErr := settings.configureSearch(get("SEARCH_PROVIDER", "off"), firecrawl, searchKey, legacyKey)
 		var modelErr error
 		if settings.Key == "" {
@@ -308,6 +349,9 @@ func (settings *Config) prepareDirectories() error {
 	if settings.Paid && (settings.FlashPricing || settings.SearchProvider == "deepseek") {
 		// Changing the log directory must not reset the cumulative paid budget.
 		settings.LedgerDir, err = privateDir(settings.Workspace, defaultState)
+		if err == nil && settings.Respan {
+			settings.LedgerDir, err = privateDir(settings.Workspace, filepath.Join(defaultState, "respan"))
+		}
 	}
 	return err
 }

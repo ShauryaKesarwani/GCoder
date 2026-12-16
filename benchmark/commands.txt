@@ -1,0 +1,6 @@
+loco new --name notes --db sqlite --bg async --assets none
+cd notes && cargo check
+cd notes && cargo fmt
+cd notes && cargo test
+cd notes && BINDING=127.0.0.1 PORT=5150 cargo loco start
+gcoder-check

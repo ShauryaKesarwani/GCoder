@@ -2,8 +2,8 @@
 
 `[x]` verified · `[~]` in progress · `[ ]` pending. Deadline: **22 Dec 2026, EOD IST**.
 
-**Next:** prepare stage 6's task and verifier. Verify official DeepSeek search
-when authorized. Stages 10–11 do not block the Linux submission.
+**Next:** install and verify Loco prerequisites, confirm Respan pricing and
+authorize a minimal cache probe. [Interviewer feature sheet](docs/features.md).
 See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md).
 
 ## Stage 1 — Provider, agent loop and accounting
@@ -57,16 +57,17 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 ## Stage 6 — Benchmark preparation and offline rehearsal
 
-- [ ] Clarify outstanding rules with the team: cumulative credits, permitted setup/generators, authentication and evaluation conditions. Assume $5 cumulative until confirmed.
-- [ ] Write a standalone task prompt and repeatable launch command outside the engine. Check Linux prerequisites: Rust/Cargo, Loco CLI, SQLite build dependencies, curl and Git.
-- [ ] Define a narrow headless policy for project generation, builds, tests, server startup and localhost CRUD checks. Test dynamic IDs/ports against current command rules; no mid-run prompts.
-- [ ] Build an independent verifier outside the generated project. Run tests, wait for readiness with a timeout, check persisted CRUD values and deletion, capture evidence and always stop the server.
-- [ ] After stages 4–5, rehearse with a fake model and disposable workspace: failing test → edit → passing test → live HTTP check → cleanup. Check nonzero failure exits and sanitized artifacts.
+- [x] Record interviewer clarification: $5 final Respan run, cold cache, required compaction, minimal frontend, one-shot sufficient.
+- [~] [Standalone task](benchmark/task.md), launch and preflight. Rust/Cargo, Git and curl available. Loco missing; check SQLite dependencies.
+- [x] Rehearse exact shell permissions, fixed port and returned note IDs with no mid-run prompts.
+- [~] External verifier checks CRUD, HTML, tests and server lifecycle. Exercise independent mode against real Loco and check the frontend in a browser.
+- [x] Linux offline rehearsal: scripted failure → edit → passing retry → real curl against fixture → cleanup.
+- [x] Local compaction with deterministic checkpoints, preserved tool groups, transcript and logged cache boundaries.
 
-## Stage 7 — Official Flash smoke test and cache checks
+## Stage 7 — Respan Flash smoke test and cache checks
 
-- [ ] Obtain the team's direct credentials and explicit authorization. Verify balance, current prices, context, search bounds and remaining ledger allowance before spending.
-- [ ] Pin `https://api.deepseek.com`, `deepseek-flash`, effort and search provider. Verify the real spending guard is active; custom endpoint mode does not enforce the Flash cap.
+- [ ] Confirm Respan authorization, balance, pricing, context and remaining ledger allowance before spending.
+- [x] Mock both Respan endpoints, verify bearer auth, model routing, ledger, native-only cache accounting and missing-counter stop.
 - [ ] Run one small authorized tool loop. Verify reasoning replay, search, tool IDs, actual usage fields, per-call latency and cost against the ledger.
 - [ ] Check weighted cache rate `sum(hit) / (sum(hit) + sum(miss))`. Investigate changed prefixes, missing counters and oversized tool output. No padding or artificial warming.
 
@@ -74,6 +75,7 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 - [ ] Start in a fresh workspace. Record versions, initial dependencies, cache conditions, limits, provider settings and starting balance.
 - [ ] Have GCoder run `loco new` with the REST template, create `notes` (`id`, `title`, `body`, `created_at`) and implement POST/list/get/PUT/DELETE under `/api/notes`.
+- [ ] Generate and verify a minimal browser UI for listing, creating, editing and deleting notes.
 - [ ] Have the agent write tests for every endpoint and run `cargo test`, fixing failures itself. No manual edits to the generated project.
 - [ ] Have the agent start the server, verify all five endpoints with real curl requests, capture results and stop it.
 - [ ] Independently verify the generated project and preserve evidence. If it fails, record the failure; only authorize another attempt within remaining credit.
@@ -94,16 +96,17 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 ## Stage 11 — After the benchmark
 
-- [ ] Options tool: let the harness present choices and collect the user's decision.
-- [ ] At new-session/project setup, ask whether the harness should make decisions on the user's behalf or keep the user involved. Honor that preference without bypassing permissions or budget limits.
+- [ ] Clean up provider naming and boundaries: move shared Chat Completions message/tool/request/response types out of `provider/deepseek` into a neutral package, and name the generic HTTP client for its OpenAI-compatible protocol. Keep DeepSeek-specific thinking settings and pricing separate. Preserve serialization, reasoning/tool replay and existing compatible endpoint behavior with regression tests.
+
+- [x] Interactive `question` tool with recommendation and delegation. Select `--decisions ask|auto` at launch; permissions remain separate.
 - [ ] Conservative persistent user memory, inspired by Hermes: retain useful preferences across sessions through small, evidence-backed updates, not aggressive inferences or sudden changes. Let the user inspect, correct and forget stored preferences; never store secrets.
 - [ ] Harness-specific metrics tool: let the user ask the agent to check and report actual session metrics (tokens, cache hit rate, calls/turns, tools, time and cost). Read authoritative harness counters, distinguish unknown/estimated values, and never invent metrics.
 - [x] Project and global `.agents/skills/` discovery, project precedence and standalone `SKILLS.md`. Stable, source-labelled project instructions and metadata-only catalog.
 - [x] Parse `SKILL.md` name/description; `load_skill` reads bodies and rooted package references on demand. Skills do not grant permissions.
 - [ ] Consider bundled and explicitly configured extra skill roots, nested instruction scopes and append-only discovery of later instructions.
 - [ ] Consider bundled browser, Firecrawl and Rust/Loco skills. Keep browser/search execution in real tool implementations; skills explain how to use them and must not bypass provider selection, permissions or budget checks.
-- [ ] Rich terminal UI. Design explicit session resume using validated history and tool-call groups; redacted logs alone are not exact provider state.
-- [ ] When implementing compaction, place a compacted summary block immediately after the system prompt. Preserve necessary decisions, progress and unresolved work; strip or remove older tool outputs according to relevance. Keep retained tool-call/result groups protocol-valid, retain original history in private logs, and measure/document the cache-prefix reset caused by compaction.
+- [x] Opt-in `--ui` with Markdown, scrolling, multiline composer, muted tools, decisions and usage footer. Linux terminal checked.
+- [ ] `@` picker, `/` suggestions, configurable shortcuts and explicit session resume.
 - [ ] Revisit runtime subagents, parallel tool execution and stronger sandboxing separately. Keep the benchmark loop sequential.
 
 ## Suggested parallel development split

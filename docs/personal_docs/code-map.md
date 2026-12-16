@@ -44,6 +44,13 @@ file contains tests, not code executed by the normal CLI.
 - `cmd/harness/terminal.go` and `terminal_test.go`: read one prompt, display
   the answer, repeat with the same history, and finish on Ctrl+C or EOF.
   `/help`, `/todos`, `/session`, `/skills` and `/exit` stay local.
+- `cmd/harness/questions.go`: gives plain chat and the `question` tool a shared
+  input stream. `internal/tools/question.go` validates choices and calls the
+  terminal's `Ask` callback. Think of this like passing a Python function
+  into the tool so the terminal decides how to display a question.
+- `cmd/harness/tui.go`: `--ui` uses the same `Run.Ask` in a worker. Bubble Tea
+  receives progress and usage events. `tui_view.go` lays out the conversation
+  and footer; `tui_dialog.go` handles choices and separate shell approvals.
 - `internal/config/config.go`: reads simple `.env` entries, environment and CLI
   flags; selects the task source; validates model, thinking, budget, endpoint
   authorization and private state location. Live one-shot tasks require
@@ -67,6 +74,9 @@ file contains tests, not code executed by the normal CLI.
 - `internal/agent/execute_tools.go`: executes each tool batch sequentially and
   appends a result for every call, including failures.
 - `internal/agent/summary.go`: `Finish` prints and saves cumulative statistics.
+- `internal/agent/compact.go`: makes a smaller active request when the context
+  fills. Think of it as a new Python list referencing the retained messages;
+  `history.jsonl` keeps the original sequence. [Cache impact](../benchmark.md#compaction).
 - `internal/agent/model_call.go`: serializes one request; checks estimated context;
   logs the request; reserves budget; calls the provider; records usage and
   latency; settles the reservation; validates usage and the assistant reply.
@@ -182,7 +192,8 @@ Native file tools are rooted. Shell commands are not sandboxed.
 
 Runtime artifacts live outside the target workspace:
 
-- `~/.gcoder/spent`: cumulative paid budget ledger, independent of log location.
+- `~/.gcoder/spent` and `~/.gcoder/respan/spent`: direct and Respan paid
+  budget ledgers, independent of log location.
 - `~/.gcoder/lock/`: prevents concurrent paid runs sharing that ledger.
 - `STATE_DIR/run-*/`: paid session artifacts; defaults under `~/.gcoder`.
 - `STATE_DIR/mock/run-*/`: mock session artifacts.

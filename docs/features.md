@@ -1,0 +1,60 @@
+# GCoder — interviewer quick reference
+
+A Go coding agent that can inspect a project, change files, run commands and
+verify its work. It uses a custom tool loop and raw HTTP. The assignment
+measures prompt-cache reuse across an autonomous coding task.
+
+## Try it
+
+Build with Go 1.25+: `go build -o harness ./cmd/harness`. Configure the
+provider in a private `.env` using [the example](../.env.example).
+
+| Mode | Command |
+| --- | --- |
+| Plain conversation | `./harness run` |
+| Full-screen conversation | `./harness run --ui` |
+| Choose a project | `./harness run ./my-project` (default: `./work`) |
+| Delegate design decisions | `./harness run --decisions auto` |
+| Single live task | `./harness run --allow-paid --prompt "Explain this project"` |
+| Task file or pipe | `./harness run --allow-paid --prompt-file task.md` or `cat task.md \| ./harness run --allow-paid` |
+| Offline benchmark rehearsal | `python3 benchmark/rehearse.py` (Linux) |
+
+In chat, Enter sends a prompt. Follow-ups retain context. In `ask` mode the
+agent can offer options, a recommendation and **Decide for me**. One-shot
+tasks use `auto`: choose reversible defaults, state assumptions, report blockers.
+Command approvals stay separate.
+
+**Local commands** (no model calls): `/help` controls · `/todos` progress ·
+`/skills` catalog · `/session` workspace and logs · `/exit` quit.
+
+**Controls:** Ctrl+C exits and stops managed jobs. In `--ui`, Ctrl+J or
+Alt+Enter inserts a line, PgUp/PgDn or the mouse wheel scrolls, and arrows +
+Enter or a number select a choice. Y approves a command once; N declines.
+The UI renders Markdown, muted tool activity, a colored input area and a footer
+with model, modes, elapsed time, requests, tokens, context and cache rate.
+
+## What runs behind the terminal
+
+| Capability | Implementation |
+| --- | --- |
+| Agent | One sequential loop. All results in a tool batch go back together. |
+| Workspace | Rooted `read`, `write`, exact `edit`, `grep`, `find`, `ls`, `stat`. |
+| Commands | `bash` runs commands or starts, inspects and stops background servers. Selected read-only commands run directly; others need confirmation or exact `--allow-command` approval. Hard denials, timeouts, output caps and filtered environments. The shell is not a sandbox. |
+| Research | `web_search` and `web_fetch` via Firecrawl or standalone DeepSeek with separate credentials. |
+| Instructions | Root `AGENTS.md` at startup. Project/global `.agents/skills/*/SKILL.md` and standalone `SKILLS.md`; `load_skill` reads instructions on demand. Project skills win. |
+| Planning | `todo` creates and updates steps with stable IDs. `question` collects user choices in ask mode. |
+| History | Private transcript, todo snapshots, usage per call and final summary. Exact session resume is pending. |
+| Context | Fixed system and tool definitions. Compact older exchanges under pressure; keep user decisions, recent tool batches and the original transcript. |
+| Limits | 60 calls per prompt by default. Persistent Flash spend reservations, no automatic paid retries. |
+
+## Evidence and next steps
+
+* **Platforms:** Linux runtime tested. Windows tested by the developer on the
+  earlier CLI; current UI cross-built for Windows amd64 and macOS arm64.
+  Native macOS untested. Windows prefers Git Bash and falls back to PowerShell.
+* **Development:** [FreeInference smoke test](progression.md) and offline
+  recovery/HTTP rehearsal. No official benchmark result yet.
+* **[Benchmark](benchmark.md):** cold Respan DeepSeek Flash run, $5 final-run
+  cap, Rust/Loco Notes CRUD, browser UI, tests and live curl checks. Score =
+  total cache hits / (total hits + total misses), from raw provider usage.
+* **Next UI work:** `@` file picker, `/` suggestions and configurable shortcuts.

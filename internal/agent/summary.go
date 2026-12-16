@@ -12,6 +12,8 @@ import (
 // One summary per session, even when the user asks several questions.
 type summary struct {
 	metrics.Totals
+	Endpoint                               string
+	Compactions                            int
 	Model                                  string
 	Workspace, Started                     string
 	Prompts, PromptLimits                  int
@@ -64,6 +66,9 @@ func (stats summary) print(output io.Writer) {
 	cost := "cost unknown"
 	if stats.CostNanoUSD != nil {
 		cost = fmt.Sprintf("accounted $%.9f", float64(*stats.CostNanoUSD)/metrics.Dollar)
+	}
+	if stats.Compactions > 0 {
+		fmt.Fprintf(output, "%d context compactions\n", stats.Compactions)
 	}
 	fmt.Fprintf(output, "%d prompts, %d calls, %d replies, %s, cache %s, %d tools ok/%d failed, %s, %d ms\n",
 		stats.Prompts, stats.Calls, stats.Turns, tokens, cache, stats.ToolSuccess, stats.ToolFailure, cost, stats.ElapsedMS)

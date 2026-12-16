@@ -1,0 +1,170 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"gcoder/internal/agent"
+	"gcoder/internal/provider/deepseek"
+	"gcoder/internal/session"
+	"gcoder/internal/tools"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestTUIConversation(t *testing.T) {
+	m := newTUI(&agent.Run{Model: "test-model", Effort: "high", Decisions: "ask", Log: &session.Log{}})
+	var submitted string
+	m.ask = func(s string) { submitted = s }
+	m.input.SetValue("first")
+	m.Update(tea.KeyMsg{Type: tea.KeyCtrlJ})
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("second")})
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	if submitted != "first\nsecond" || !m.busy {
+		t.Fatalf("submitted %q, busy %v", submitted, m.busy)
+	}
+	cache := 0.875
+	m.Update(agent.UsageEvent{Calls: 2, Prompt: 123, Output: 9, CacheRate: &cache})
+	m.Update(tuiEvent("  tool \"read\": "))
+	m.Update(tuiLive("\033]52;c;bad\aok\n"))
+	m.Update(tuiReply{answer: "**Complete**"})
+	screen := m.View()
+	for _, s := range []string{"test-model", "high", "ask", "87.5%", "123 in", "9 out", "read", "Complete"} {
+		if !strings.Contains(ansi.Strip(screen), s) {
+			t.Errorf("missing %q in %s", s, screen)
+		}
+	}
+	if m.busy || strings.Contains(screen, "**Complete**") || strings.Contains(screen, "\033]52;") {
+		t.Fatalf("bad reply: %q", screen)
+	}
+	m.Update(tuiLive(strings.Repeat("output\n", 80)))
+	m.refresh()
+	m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	offset := m.view.YOffset
+	m.Update(tuiLive("more\n"))
+	m.refresh()
+	if m.view.AtBottom() || m.view.YOffset != offset {
+		t.Error("live activity moved scrollback")
+	}
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 30, Height: 8}} {
+		m.Update(size)
+		view := m.View()
+		if lipgloss.Width(view) > size.Width || lipgloss.Height(view) != size.Height {
+			t.Errorf("size %+v: got %dx%d: %q", size, lipgloss.Width(view), lipgloss.Height(view), view)
+		}
+	}
+}
+
+func TestTUIDecisions(t *testing.T) {
+	m := newTUI(&agent.Run{})
+	for _, tc := range []struct {
+		shell bool
+		key   tea.KeyMsg
+		want  string
+	}{
+		{true, tea.KeyMsg{Type: tea.KeyEnter}, "Deny"},
+		{true, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")}, "Allow once"},
+		{false, tea.KeyMsg{Type: tea.KeyEnter}, "second"},
+		{false, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("1")}, "first"},
+	} {
+		q := tools.Question{Prompt: "Choose", Options: []string{"first", "second"}, Recommended: 2}
+		if tc.shell {
+			q = tools.Question{Prompt: "Run?", Options: []string{"Deny", "Allow once"}}
+		}
+		got, err := tuiChoose(t.Context(), func(msg tea.Msg) {
+			m.Update(msg)
+			m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y"), Paste: true})
+			if m.dialog == nil || !strings.Contains(m.View(), q.Prompt) {
+				t.Fatal("paste dismissed dialog")
+			}
+			m.Update(tc.key)
+			if m.dialog != nil {
+				t.Fatal("dialog still active")
+			}
+		}, q, tc.shell)
+		if err != nil || got != tc.want {
+			t.Fatalf("got %q, %v; wanted %q", got, err, tc.want)
+		}
+	}
+}
+
+func TestTUILongDialog(t *testing.T) {
+	m := newTUI(&agent.Run{})
+	m.resize(40, 12)
+	q := tools.Question{Prompt: strings.Repeat("long question ", 30), Options: []string{"first", "second"}, Recommended: 2}
+	answer, err := tuiChoose(t.Context(), func(msg tea.Msg) {
+		m.Update(msg)
+		m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if m.dialog == nil || !strings.Contains(m.View(), "second") {
+			t.Fatal("Enter should reveal the hidden selection before accepting")
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyUp})
+		m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		if m.dialog != nil {
+			t.Fatal("visible selection was not submitted")
+		}
+	}, q, false)
+	if answer != "first" || err != nil {
+		t.Fatalf("answer %q, error %v", answer, err)
+	}
+}
+
+type tuiBlockingClient struct{ started chan string }
+
+func (c tuiBlockingClient) Complete(ctx context.Context, request []byte) (deepseek.Response, []byte, error) {
+	c.started <- string(request)
+	<-ctx.Done()
+	return deepseek.Response{}, nil, ctx.Err()
+}
+
+func TestTUICtrlCJoinsWorker(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	log, err := session.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := tuiBlockingClient{make(chan string, 1)}
+	run := &agent.Run{Effort: "high", Decisions: "ask", MaxTurns: 2, Log: log, Client: client, Tools: tools.Registry{Root: root}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	r, w := io.Pipe()
+	defer r.Close()
+	defer w.Close()
+	done := make(chan error, 1)
+	go func() { done <- richChat(ctx, run, r, io.Discard) }()
+	go io.WriteString(w, "test\r")
+	select {
+	case request := <-client.started:
+		if !strings.Contains(request, `"name":"question"`) {
+			t.Error("ask mode did not register the question tool")
+		}
+	case err := <-done:
+		t.Fatalf("unexpected exit: %v", err)
+	case <-ctx.Done():
+		t.Fatal("turn never started")
+	}
+	go io.WriteString(w, "\x03")
+	select {
+	case err = <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected cancellation, got %v", err)
+		}
+	case <-ctx.Done():
+		t.Fatal("Ctrl+C did not stop worker")
+	}
+	if _, err := os.Stat(filepath.Join(log.Dir, "summary.json")); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -25,6 +25,7 @@ type Registry struct {
 	Timeout         time.Duration
 	AllowedCommands []string
 	Confirm         func(context.Context, string) (bool, error)
+	Ask             func(context.Context, Question) (string, error)
 	Clean           func(string) string
 	Live            func(string)
 }
@@ -32,6 +33,8 @@ type Registry struct {
 // Run dispatches one model request. Only explicitly listed tools can execute.
 func (tools Registry) Run(ctx context.Context, function deepseek.Function) (string, error) {
 	switch function.Name {
+	case "question":
+		return tools.question(ctx, function.Arguments)
 	case "read":
 		return tools.read(function.Arguments)
 	case "write":
