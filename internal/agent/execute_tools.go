@@ -12,9 +12,9 @@ import (
 
 func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 	stalled := false
-	for _, call := range calls {
+	for i, call := range calls {
 		if err := ctx.Err(); err != nil {
-			return err
+			return run.interruptBatch(calls[i:], err)
 		}
 		function := call.Function
 		fmt.Fprintf(run.Progress, "  tool %q: ", run.Log.Clean(function.Name))
@@ -25,7 +25,7 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 		} else {
 			result, err = run.Tools.Run(ctx, function)
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return run.interruptBatch(calls[i:], ctx.Err())
 			}
 			if errors.Is(err, io.EOF) {
 				return err
@@ -76,6 +76,21 @@ func (run *Run) executeTools(ctx context.Context, calls []deepseek.Call) error {
 		return errors.New("repetition limit reached")
 	}
 	return nil
+}
+
+// A subsequent prompt must never replay a dangling assistant tool call.
+// The currently running operation may already have had side effects.
+func (run *Run) interruptBatch(calls []deepseek.Call, cause error) error {
+	for _, call := range calls {
+		m := deepseek.Message{Role: "tool", CallID: call.ID, Content: "error: interrupted by user; outcome unverified. Check state before retrying."}
+		if err := run.appendMessage(m); err != nil {
+			return err
+		}
+		if err := run.Log.Write("session.jsonl", m); err != nil {
+			return err
+		}
+	}
+	return cause
 }
 
 func (run *Run) saveTodos() error {

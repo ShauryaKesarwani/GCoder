@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"gcoder/internal/provider/deepseek"
 )
@@ -25,6 +26,7 @@ func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
 		return "", err
 	}
 
+	reminded := false
 	for run.promptCalls < run.MaxTurns {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -39,6 +41,16 @@ func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
 
 		// A valid reply without tool calls answers this question.
 		if len(reply.Calls) == 0 {
+			// Some models still ask in prose. Allow one metered correction
+			// with room for both the decision and its follow-up.
+			if run.Tools.Ask != nil && !reminded && run.MaxTurns-run.promptCalls >= 2 && proseDecision(reply.Content) {
+				fmt.Fprintln(run.Progress, "  Agent ·", run.Log.Clean(reply.Content))
+				reminded = true
+				if err := run.appendMessage(deepseek.Message{Role: "user", Content: "[GCoder reminder, not a user response] Present that decision with the question tool now. Include a defer option for setup. Nothing has been approved. Do not run other tools until the user answers."}); err != nil {
+					return "", err
+				}
+				continue
+			}
 			if run.Tools.Todos.FinishReply() {
 				if err := run.saveTodos(); err != nil {
 					return "", err
@@ -62,6 +74,24 @@ func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
 	run.promptLimited = true
 	run.Tools.Jobs.StopAll()
 	return "", ErrTurnLimit
+}
+
+// Limit the reminder to direct requests for a choice, not every question
+// mark in code, documentation, or a quoted example.
+func proseDecision(text string) bool {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	for _, line := range lines[max(0, len(lines)-2):] {
+		line = strings.ToLower(strings.TrimLeft(line, " \t*#"))
+		if !strings.Contains(line, "?") {
+			continue
+		}
+		for _, prefix := range []string{"shall i ", "should i ", "would you like me to ", "do you want me to ", "which option ", "which would you prefer", "which do you prefer"} {
+			if strings.HasPrefix(line, prefix) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (run *Run) appendMessage(message deepseek.Message) error {

@@ -54,20 +54,23 @@ You> Change the greeting to Hello, world!
   prompt. `--max-turns` resets on every follow-up. History, context, jobs and
   spending remain session-wide. Reaching the call limit stops jobs and returns
   to the interactive prompt; one-shot mode exits nonzero. Context exhaustion
-  stops the session. **Ctrl+C** cancels and exits; **Ctrl+D** exits at an empty prompt
-  on Unix. The session summary is written once on exit.
+  stops the session. In `--ui`, **Ctrl+C** cancels only the active turn;
+  **Ctrl+D** on empty input or `/exit` quits. In plain mode Ctrl+C exits.
+  The session summary is written once on exit.
 - `./work` is created relative to the launch directory if missing. Existing files
   are kept. `read`, `write` and `edit` are rooted there, so `hello.py` means
   `./work/hello.py`. Use `--workspace ./another-project` to select an existing
   directory explicitly. `--workspace .` grants access to the launch directory.
 - `/help`, `/todos`, `/skills`, `/session` and `/exit` work locally without
   consuming model calls or starting new todos.
-- `/compact` in either terminal summarizes older exchanges without creating
+- `/compact [focus]` in either terminal summarizes older exchanges without creating
   a todo. It can use one billable model call. If the local checkpoint would
-  not save space, GCoder skips the call. See [compaction](docs/benchmark.md#compaction).
+  not save space, GCoder skips the call. Try `/compact preserve failing tests and file paths`.
+  See [compaction](docs/benchmark.md#compaction).
 - In `--ui`, the single-prompt composer grows from one to five text rows
   (three to seven rows including borders). Shift+Enter adds a line when the
-  terminal distinguishes it from Enter. Ctrl+J or Alt+Enter also work.
+  terminal distinguishes it from Enter. Ctrl+J is the fallback. Paste with
+  Ctrl+V or use Ctrl+G to read the clipboard directly if the terminal intercepts Ctrl+V.
   Ctrl+↑/↓ scrolls one chat line; PgUp/PgDn and the mouse wheel scroll too.
   Tab cycles thinking settings while idle. The footer shows the selected mode;
   the next chat request uses it. Provider support varies.
@@ -126,7 +129,7 @@ From another directory, pass the executable, project and config paths:
 & "C:\Tools\GCoder\harness.exe" run "C:\Projects\My App" --env-file "C:\Tools\GCoder\.env"
 ```
 
-GCoder creates `.\work` by default. Press Ctrl+C to exit. For a single
+GCoder creates `.\work` by default. Use `/exit` to quit. For a single
 live task in an existing directory, quote paths that contain spaces:
 
 ```powershell
@@ -136,6 +139,7 @@ live task in an existing directory, quote paths that contain spaces:
 Check the startup `shell:` line. The agent prefers Git Bash even when you
 launch from PowerShell. If Git Bash is unavailable, it uses PowerShell 7 or
 Windows PowerShell. Windows amd64 has been cross-built; native tests are pending.
+See the [Windows test prompts and expected results](docs/windows-test.md).
 
 ### One task, then exit
 
@@ -216,9 +220,13 @@ that reaches the model, look for:
 - `todos.jsonl`: progress snapshots; `web.jsonl` appears if web tools run.
 - `summary.json`: totals, workspace, start time and stop reason on orderly exit.
 
-Follow-ups in a running session use in-memory history. The files survive exit
-for inspection and future resume work. There is no `--resume` yet: provider
-reasoning is omitted or redacted and the files aren't exact replay snapshots.
+Follow-ups in a running session use in-memory history. Before your first
+prompt, `/resume` imports recent sanitized transcript excerpts from the latest
+prior session with a summary and prompts in this workspace. Review the excerpts
+before sending your next prompt. This local command makes no model call and
+does not restore jobs, approval decisions, scratch outputs or live todo state.
+In `ask` mode, if a reply ends with a recognizable prose decision request,
+GCoder can send one metered reminder per prompt to use the question tool.
 
 ## Switching web providers
 
@@ -287,7 +295,7 @@ increase the configured limit before starting a new session.
 Omitting `timeout` always uses the configured duration. For foreground commands the
 terminal shows bounded, redacted stdout and stderr as lines arrive. For
 large outputs the model gets the beginning and end, plus the exit status.
-Ctrl+C cancels the session.
+Ctrl+C cancels the current turn in `--ui`, or the session in plain mode.
 
 ### Large tool results
 
@@ -456,7 +464,8 @@ The SDK adapter is scoped to one assistant tool batch.
   The estimate uses encoded bytes, a discount for fixed English schemas,
   framing slack and prior reported usage. It is not a tokenizer. GCoder shrinks
   the response allowance and stops before calling when fewer than 256 estimated
-  tokens remain. At 85% pressure it first attempts a [hybrid checkpoint](docs/benchmark.md#compaction).
+  tokens remain. It attempts a [hybrid checkpoint](docs/benchmark.md#compaction)
+  when the remaining window reaches 16,384 tokens or 15% of capacity, whichever is smaller.
   The private transcript stays append-only.
 - Use relative paths with `/`. Native tools use `os.Root`, reject symlinks,
   `.git` and real `.env` paths, and handle text up to 1 MiB. Reads default to

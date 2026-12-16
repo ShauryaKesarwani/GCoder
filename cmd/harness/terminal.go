@@ -45,18 +45,22 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 		if err != nil {
 			return err
 		}
-		switch strings.TrimSpace(prompt) {
-		case "":
-			continue
-		case "/help":
-			fmt.Fprintln(output, "/todos    Show task progress\n/skills   List available skills\n/session  Show workspace and logs\n/compact  Summarize older context (may use one model call)\n/exit     End the session")
-			continue
-		case "/compact":
-			status, err := conversation.Compact(ctx)
+		if focus, ok := compactCommand(prompt); ok {
+			status, err := conversation.Compact(ctx, focus)
 			if err != nil {
 				return err
 			}
 			fmt.Fprintln(output, status)
+			continue
+		}
+		switch strings.TrimSpace(prompt) {
+		case "":
+			continue
+		case "/help":
+			fmt.Fprintln(output, "/todos    Show task progress\n/skills   List available skills\n/session  Show workspace and logs\n/resume   Recover previous workspace context before first prompt\n/compact [focus]  Summarize older context (may use one model call)\n/exit     End the session")
+			continue
+		case "/resume":
+			fmt.Fprintln(output, conversation.Resume())
 			continue
 		case "/skills":
 			catalog := conversation.Tools.Guidance.Catalog()
@@ -91,6 +95,14 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 			return err
 		}
 	}
+}
+
+func compactCommand(prompt string) (string, bool) {
+	fields := strings.Fields(prompt)
+	if len(fields) == 0 || fields[0] != "/compact" {
+		return "", false
+	}
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(prompt), "/compact")), true
 }
 
 // A terminal read can block until Enter. Let Ctrl+C return immediately so

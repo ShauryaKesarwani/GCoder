@@ -13,11 +13,11 @@ import (
 	"gcoder/internal/search"
 	"gcoder/internal/tools"
 
+	"github.com/atotto/clipboard"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 )
 
 type tuiProgress func(tea.Msg)
@@ -35,8 +35,9 @@ func (send tuiProgress) Write(p []byte) (int, error) {
 
 func richChat(ctx context.Context, conversation *agent.Run, input io.Reader, output io.Writer) error {
 	m := newTUI(conversation)
-	p := tea.NewProgram(m, tea.WithInput(input), tea.WithOutput(output), tea.WithContext(ctx),
-		tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithoutSignalHandler())
+	opts := []tea.ProgramOption{tea.WithInput(input), tea.WithOutput(output), tea.WithContext(ctx),
+		tea.WithAltScreen(), tea.WithoutSignalHandler()}
+	p := tea.NewProgram(m, append(opts, terminalOptions(input)...)...)
 	progress, usage := conversation.Progress, conversation.OnUsage
 	live, confirm, ask := conversation.Tools.Live, conversation.Tools.Confirm, conversation.Tools.Ask
 	defer func() {
@@ -60,25 +61,26 @@ func richChat(ctx context.Context, conversation *agent.Run, input io.Reader, out
 	}
 	m.input.CharLimit = conversation.ContextLimit
 	work, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	// Register the worker synchronously in Update. Tea commands can start
 	// after Run returns, so using a command for Ask could race with Finish.
 	var worker sync.WaitGroup
 	m.ask = func(prompt string) {
+		// Completed turns can own background servers until the session ends.
+		turn, stop := context.WithCancel(work)
+		m.stop = stop
 		worker.Go(func() {
-			if strings.TrimSpace(prompt) == "/compact" {
-				status, err := conversation.Compact(work)
+			if focus, ok := compactCommand(prompt); ok {
+				status, err := conversation.Compact(turn, focus)
 				p.Send(tuiReply{status, err})
 				return
 			}
-			answer, err := conversation.Ask(work, prompt)
+			answer, err := conversation.Ask(turn, prompt)
 			p.Send(tuiReply{answer, err})
 		})
 	}
-	// Ask supporting terminals to distinguish Shift+Enter from plain Enter.
-	fmt.Fprint(output, ansi.SetModifyOtherKeys1)
-	_, err := p.Run()
-	fmt.Fprint(output, ansi.ResetModifyOtherKeys)
+	err := runTerminal(work, p, input, output)
 	cancel()
 	worker.Wait()
 	conversation.Progress = progress
@@ -94,6 +96,8 @@ func richChat(ctx context.Context, conversation *agent.Run, input io.Reader, out
 type tuiModel struct {
 	run           *agent.Run
 	ask           func(string)
+	stop          context.CancelFunc
+	stopping      bool
 	busy          bool
 	compacting    bool
 	err           error
@@ -118,7 +122,7 @@ func newTUI(run *agent.Run) *tuiModel {
 	input.Focus()
 	m := &tuiModel{run: run, started: time.Now(), input: input, view: viewport.New(0, 0),
 		spin: spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(tuiAccent))}
-	m.history.add("GCoder", fmt.Sprintf("%d calls per prompt · /help for commands · Ctrl+C exits", run.MaxTurns))
+	m.history.add("GCoder", fmt.Sprintf("%d calls per prompt · /help · Ctrl+C stops a turn · /exit quits", run.MaxTurns))
 	if run.Tools.Web != nil && run.Tools.Web.Name == "keyless" {
 		m.history.add("Web", search.KeylessNotice)
 	}
@@ -157,12 +161,19 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case agent.UsageEvent:
 		m.usage = v
 	case *tuiDialog:
+		if m.stopping {
+			return m, nil
+		}
 		m.dialog = v
 		m.resize(m.width, m.height)
 	case tuiReply:
 		m.busy = false
 		m.dialog = nil
+		m.stop = nil
+		m.stopping = false
 		switch {
+		case errors.Is(v.err, context.Canceled):
+			m.history.add("GCoder", "Turn stopped. Conversation kept. Send a follow-up to continue.")
 		case errors.Is(v.err, agent.ErrTurnLimit):
 			m.history.add("GCoder", "Call limit reached. Background jobs stopped. Send a follow-up to continue.")
 		case errors.Is(v.err, io.EOF):
@@ -180,11 +191,21 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = m.input.Focus()
 	case tea.KeyMsg:
 		switch {
-		case v.Type == tea.KeyCtrlC:
-			if m.busy {
-				m.err = context.Canceled
+		case v.Paste:
+			if !m.busy && m.dialog == nil {
+				v.Runes = []rune(normalizePaste(string(v.Runes)))
+				v.Type = tea.KeyRunes
+				cmd = m.editInput(v)
 			}
-			return m, tea.Quit
+		case m.busy && (v.Type == tea.KeyCtrlC || (v.Type == tea.KeyEsc && m.dialog == nil)):
+			if m.stop != nil && !m.stopping {
+				m.stopping = true
+				m.dialog = nil
+				m.stop()
+			}
+		case v.Type == tea.KeyCtrlC:
+			m.history.add("GCoder", "No active turn. Use /exit or Ctrl+D on an empty prompt to quit.")
+			m.refresh()
 		case m.dialog != nil:
 			m.choose(v)
 		case v.Type == tea.KeyCtrlUp:
@@ -195,6 +216,14 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.view, cmd = m.view.Update(v)
 		case m.busy:
 			// Do not queue input or let a pasted prompt approve a command.
+		case v.Type == tea.KeyCtrlV || v.Type == tea.KeyCtrlG:
+			text, err := clipboard.ReadAll()
+			if err != nil {
+				m.history.add("GCoder", "Clipboard unavailable. Try the terminal's Paste command.")
+				m.refresh()
+			} else {
+				cmd = m.editInput(tea.KeyMsg{Type: tea.KeyRunes, Paste: true, Runes: []rune(normalizePaste(text))})
+			}
 		case v.Type == tea.KeyTab:
 			m.run.CycleThinking()
 		case v.Type == tea.KeyCtrlD && m.input.Value() == "":
@@ -220,6 +249,10 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func normalizePaste(text string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+}
+
 func (m *tuiModel) submit() tea.Cmd {
 	prompt := m.input.Value()
 	m.input.Reset()
@@ -231,9 +264,11 @@ func (m *tuiModel) submit() tea.Cmd {
 	case "/exit":
 		return tea.Quit
 	case "/help":
-		text = "/todos · /skills · /session · /compact (may use one model call) · /exit\nEnter sends · Shift+Enter, Ctrl+J or Alt+Enter inserts a line · Tab changes thinking · Ctrl+↑/↓, PgUp/PgDn or mouse wheel scrolls · Ctrl+C exits"
+		text = "/todos · /skills · /session · /resume · /compact [focus] (may use one model call) · /exit\nEnter sends · Shift+Enter or Ctrl+J inserts a line · Ctrl+V or Ctrl+G pastes · Tab changes thinking · Ctrl+↑/↓, PgUp/PgDn or mouse wheel scrolls · Ctrl+C stops a turn · Ctrl+D exits an empty prompt"
 	case "/todos":
 		text = m.run.Tools.Todos.Display()
+	case "/resume":
+		text = m.run.Resume()
 	case "/skills":
 		text = strings.TrimSpace(m.run.Tools.Guidance.Catalog())
 		if text == "" {
@@ -242,7 +277,7 @@ func (m *tuiModel) submit() tea.Cmd {
 	case "/session":
 		text = fmt.Sprintf("Workspace: %s\nSession: %s", m.run.Tools.Root.Name(), m.run.Log.Dir)
 	default:
-		m.compacting = strings.TrimSpace(prompt) == "/compact"
+		_, m.compacting = compactCommand(prompt)
 		if !m.compacting {
 			m.history.add("You", m.run.Log.Clean(prompt))
 		}

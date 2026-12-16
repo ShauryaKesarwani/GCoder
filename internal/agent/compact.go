@@ -10,12 +10,12 @@ import (
 )
 
 // Compact is an interactive command, not another user prompt or todo.
-func (run *Run) Compact(ctx context.Context) (string, error) {
+func (run *Run) Compact(ctx context.Context, focus string) (string, error) {
 	body, err := json.Marshal(run.request)
 	if err != nil {
 		return "", err
 	}
-	changed, err := run.compact(ctx, len(body), true)
+	changed, err := run.compact(ctx, len(body), true, focus)
 	if err != nil {
 		return "", err
 	}
@@ -27,7 +27,7 @@ func (run *Run) Compact(ctx context.Context) (string, error) {
 
 // Compact only the next request. history.jsonl remains the original transcript.
 // A batch is one assistant message and all its results, never a partial tool call.
-func (run *Run) compact(ctx context.Context, before int, manual bool) (bool, error) {
+func (run *Run) compact(ctx context.Context, before int, manual bool, focus string) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -38,7 +38,9 @@ func (run *Run) compact(ctx context.Context, before int, manual bool) (bool, err
 	}
 	// Keep a bounded suffix of the active prompt. A new prompt means the
 	// previous tools are historical, even if the last tool result was tiny.
-	last := activeSuffix(messages, start, min(60<<10, run.ContextLimit/5))
+	// Approximate 20k recent tokens at four bytes/token, with a smaller
+	// retention budget on short windows. Admission still uses contextEstimate.
+	last := activeSuffix(messages, start, min(80000, run.ContextLimit/5))
 	// Between prompts all completed turns are eligible, even in a short chat.
 	if manual && len(messages) > start && messages[len(messages)-1].Role == "assistant" {
 		last = len(messages)
@@ -51,7 +53,7 @@ func (run *Run) compact(ctx context.Context, before int, manual bool) (bool, err
 		end := i + 1 + len(m.Calls)
 		if m.Role == "user" {
 			kept = append(kept, m)
-			digest = append(digest, "User: "+excerpt(m.Content))
+			digest = append(digest, "User: "+digestExcerpt(m.Content))
 			i = end
 			continue
 		}
@@ -78,7 +80,7 @@ func (run *Run) compact(ctx context.Context, before int, manual bool) (bool, err
 			kept = append(kept, batch...)
 		} else if m.Content != "" {
 			notes = append(notes, excerpt(m.Content))
-			digest = append(digest, "Assistant: "+shortText(m.Content, 1200))
+			digest = append(digest, "Assistant: "+digestExcerpt(m.Content))
 		}
 		digest = append(digest, actions...)
 		notes = append(notes, actions...)
@@ -118,7 +120,10 @@ func (run *Run) compact(ctx context.Context, before int, manual bool) (bool, err
 		return false, nil
 	}
 	mode := "local"
-	summary, err := run.summarize(ctx, digest, checkpoint, manual)
+	// Aim for a useful handoff without spending more on a summary than
+	// the discarded history warrants. The last summary is being replaced.
+	room := before - len(body) - margin + len(run.lastSummary)
+	summary, err := run.summarize(ctx, digest, checkpoint, manual, focus, room)
 	if err != nil {
 		return false, err
 	}

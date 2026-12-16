@@ -18,6 +18,42 @@ import (
 	"gcoder/internal/tools"
 )
 
+func TestSetupQuestionUsesChoices(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	log, err := session.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch {
+		case bytes.Contains(body, []byte(`"tool_call_id":"choice"`)):
+			if !bytes.Contains(body, []byte(`"content":"Defer"`)) {
+				t.Error("lost user choice")
+			}
+			fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Deferred."}}]}`)
+		case bytes.Contains(body, []byte("GCoder reminder")):
+			fmt.Fprint(w, `{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"type":"function","id":"choice","function":{"name":"question","arguments":"{\"prompt\":\"How to proceed?\",\"options\":[\"Verify\",\"Defer\"],\"recommended\":1}"}}]}}]}`)
+		default:
+			fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Shall I install any of these (and if so, which)? I'll wait."}}]}`)
+		}
+	}))
+	defer server.Close()
+	asked := false
+	run := Run{Decisions: "ask", Effort: "auto", MaxTurns: 3, Log: log, Progress: io.Discard, Client: deepseek.New(server.URL, ""), Tools: tools.Registry{Root: root, Ask: func(_ context.Context, q tools.Question) (string, error) {
+		asked = true
+		return q.Options[1], nil
+	}}}
+	answer, err := run.Execute(t.Context(), "Inspect only")
+	if err != nil || !asked || answer != "Deferred." || run.stats.Prompts != 1 {
+		t.Fatal(answer, err)
+	}
+}
+
 func TestLimits(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

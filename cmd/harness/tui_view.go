@@ -180,7 +180,7 @@ func (m *tuiModel) footer() string {
 
 func (m *tuiModel) View() string {
 	if m.width < 12 || m.height < 7 {
-		return ansi.Truncate("Resize terminal · Ctrl+C exits", m.width, "…")
+		return ansi.Truncate("Resize terminal · /exit quits", m.width, "…")
 	}
 	body := lipgloss.JoinHorizontal(lipgloss.Top, tuiAccent.Background(tuiPanel).Render("› "), m.input.View())
 	frame := tuiFrame.Width(m.width - 2)
@@ -188,7 +188,11 @@ func (m *tuiModel) View() string {
 		body = m.dialog.view.View()
 		frame = frame.BorderForeground(lipgloss.Color("214"))
 	} else if m.busy {
-		body = tuiMuted.Height(m.input.Height()).Render(ansi.Truncate("Working · Ctrl+C stops and exits", m.width-4, "…"))
+		status := "Working · Ctrl+C stops this turn"
+		if m.stopping {
+			status = "Stopping…"
+		}
+		body = tuiMuted.Height(m.input.Height()).Render(ansi.Truncate(status, m.width-4, "…"))
 	}
 	return m.view.View() + "\n" + frame.Render(body) + "\n" + m.footer()
 }

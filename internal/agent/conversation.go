@@ -96,7 +96,8 @@ func (run *Run) Start() error {
 	request.Tools = run.Tools.Schemas()
 	system := systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)
 	if run.Tools.Ask != nil {
-		system.Content += "\nUse question before committing to materially different interpretations. Wait for the result before dependent actions. If delegated, choose a reversible default and explain it."
+		system.Content += `
+Interactive decisions: whenever you need the user to choose, call the question tool instead of ending with a prose question or numbered menu. This includes prerequisite setup (e.g. verify first, prepare installation, or defer), implementation alternatives and explicit requests for options. Give a recommendation and wait for the result before dependent actions. If delegated, choose a reversible default. A decision is not shell permission: installation commands still require separate approval. Never treat an inspection-only request as permission to install.`
 	} else {
 		system.Content += "\nWork autonomously. Choose reversible defaults within scope and state meaningful assumptions. If blocked by missing authorization or essential information, report the blocker."
 	}

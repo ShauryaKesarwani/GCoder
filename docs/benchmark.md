@@ -58,20 +58,30 @@ balance separately. These probes are not the cold coding benchmark.
 
 ## Compaction
 
-At 85% estimated or reported usage, GCoder first builds a deterministic local
+Following [Pi's compaction approach](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/compaction.md),
+GCoder reserves 16,384 tokens, capped at 15% of the window for small models.
+The trigger is the larger of estimated and last reported usage reaching
+`context_limit - reserve` (983,616 on Flash's 1M window). The byte-based
+estimate is conservative, so reported usage may be lower. GCoder builds a local
 checkpoint immediately after the frozen system message. It retains user
 instructions and question answers. It walks backwards through the active
-prompt, keeping whole exchanges up to a byte budget of `min(60 KiB, context
+prompt, keeping whole exchanges up to a byte budget of `min(80000, context
 limit / 5)` and always keeping the latest batch. Older tool results become
 references; a mixed batch with a question retains all IDs but replaces stale
 sibling results with notes. The checkpoint summarizes up to 12 recent actions
 and the current todo state. `/compact` also makes the most recently completed
-turn eligible. It does not add a user message or reset the prompt allowance.
+turn eligible. `/compact keep SQLite decisions and failing tests` supplies
+optional summary focus (first 2,000 characters). It does not add a user
+message or reset the prompt allowance.
 
 If the local checkpoint saves space, GCoder can spend **one** call to the
 configured model on a separate, tool-free digest. It uses short excerpts,
 action notes, previous summary and todo state, not the full transcript or
-archived outputs. The response is limited to 512 tokens and 45 seconds.
+archived outputs. The digest includes up to 64 KiB of older exchanges plus
+the previous summary and checkpoint. The output allowance scales with
+reclaimable bytes (roughly four per token, 512 token target minimum),
+capped at 8,192 tokens and one eighth of the context. Timeout: two minutes.
+The summary is accepted whole or discarded, never cut at a character limit.
 The generated summary supplements the local evidence only if it fits and
 still saves space. An unavailable model, invalid answer, tool request,
 timeout or insufficient call allowance leaves the local checkpoint in use.

@@ -65,6 +65,8 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] Linux offline rehearsal: scripted failure → edit → passing retry → real curl against fixture → cleanup.
 - [x] Local compaction with deterministic checkpoints, preserved tool groups, transcript and logged cache boundaries.
 - [x] Hybrid compaction and `/compact` in both terminals. Mock-test metered summary, local fallback, latest-call reserve and continuation.
+- [x] Pi-inspired adaptive summary allowance, larger digest, reserve-based trigger, focused `/compact` and long-summary retention.
+- [ ] Run [native Windows prompts](docs/windows-test.md) and record shell selection, controls, compaction and cleanup.
 - [x] Full-screen composer grows from 3 to 7 rows with borders. Single prompt, Shift+Enter, Ctrl+↑/↓ and idle Tab thinking changes.
 - [x] Cap long tool previews, retain session-private output references and recover evidence after compaction. Test ID paging, search, cleanup and mixed question batches.
 - [x] Offline fresh-machine fixture: missing folder confirmation, absent Git/Rust/Loco on PATH, approved simulated setup, verification and large-output recovery.
@@ -112,7 +114,9 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [ ] Consider bundled and explicitly configured extra skill roots, nested instruction scopes and append-only discovery of later instructions.
 - [ ] Consider bundled browser, Firecrawl and Rust/Loco skills. Keep browser/search execution in real tool implementations; skills explain how to use them and must not bypass provider selection, permissions or budget checks.
 - [x] Opt-in `--ui` with Markdown, scrolling, multiline composer, muted tools, decisions and usage footer. Linux terminal checked.
-- [ ] `@` picker, `/` suggestions, configurable shortcuts and explicit session resume.
+- [x] Cancel individual UI turns and import prior workspace excerpts with `/resume`. Test interrupted tool batches and ask-mode decision reminders.
+- [~] Native Windows console input for Shift+Enter and multi-line paste. Retest in Windows Terminal.
+- [ ] `@` picker, `/` suggestions, configurable shortcuts and exact session replay.
 - [ ] Revisit runtime subagents, parallel tool execution and stronger sandboxing separately. Keep the benchmark loop sequential.
 
 ## Suggested parallel development split

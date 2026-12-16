@@ -78,7 +78,10 @@ file contains tests, not code executed by the normal CLI.
   fills. Think of it as a new Python list referencing the retained messages;
   `history.jsonl` keeps the original sequence. [Cache impact](../benchmark.md#compaction).
 - `internal/agent/summarize.go`: sends a bounded digest to the same model
-  without tools. `send` in `model_call.go` meters the summary like a chat
+  without tools. `/compact [focus]` passes optional priorities to this one
+  request. Think of the summary limit as Python's `min(8192, window // 8,
+  max(512, reclaimable_bytes // 4))`: a ceiling, not a length target.
+  `send` in `model_call.go` meters the summary like a chat
   request; it never recursively calls `requestBody`. An unusable summary
   leaves the local checkpoint intact.
 - `internal/tools/outputs.go`: like a Python temporary file plus a list of

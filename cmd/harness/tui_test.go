@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,6 +18,20 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
+
+func TestFocusedCompactCommand(t *testing.T) {
+	m := newTUI(&agent.Run{Log: &session.Log{}})
+	var focus string
+	m.ask = func(prompt string) { focus, _ = compactCommand(prompt) }
+	m.input.SetValue("/compact keep tests\nand paths")
+	m.submit()
+	if !m.compacting || focus != "keep tests\nand paths" {
+		t.Fatal("focus was treated as a user turn")
+	}
+	if _, ok := compactCommand("/compactly"); ok {
+		t.Fatal("accepted unrelated prompt")
+	}
+}
 
 func TestTUIConversation(t *testing.T) {
 	m := newTUI(&agent.Run{Model: "test-model", Effort: "high", Decisions: "ask", Log: &session.Log{}})
@@ -159,7 +172,19 @@ func (c tuiBlockingClient) Complete(ctx context.Context, request []byte) (deepse
 	return deepseek.Response{}, nil, ctx.Err()
 }
 
-func TestTUICtrlCJoinsWorker(t *testing.T) {
+type stopOutput struct{ stopped chan struct{} }
+
+func (o stopOutput) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), "Turn stopped") {
+		select {
+		case o.stopped <- struct{}{}:
+		default:
+		}
+	}
+	return len(b), nil
+}
+
+func TestTUICtrlCContinuesSession(t *testing.T) {
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -177,10 +202,14 @@ func TestTUICtrlCJoinsWorker(t *testing.T) {
 	defer r.Close()
 	defer w.Close()
 	done := make(chan error, 1)
-	go func() { done <- richChat(ctx, run, r, io.Discard) }()
-	go io.WriteString(w, "test\r")
+	out := stopOutput{make(chan struct{}, 2)}
+	go func() { done <- richChat(ctx, run, r, out) }()
+	go io.WriteString(w, "\x1b[200~first\r\n\r\nsecond\rthird\x1b[201~\r")
 	select {
 	case request := <-client.started:
+		if !strings.Contains(request, `first\n\nsecond\nthird`) {
+			t.Fatal("paste was split or submitted early")
+		}
 		if !strings.Contains(request, `"name":"question"`) {
 			t.Error("ask mode did not register the question tool")
 		}
@@ -191,9 +220,32 @@ func TestTUICtrlCJoinsWorker(t *testing.T) {
 	}
 	go io.WriteString(w, "\x03")
 	select {
+	case <-out.stopped:
+	case err := <-done:
+		t.Fatal("Ctrl+C exited", err)
+	case <-ctx.Done():
+		t.Fatal("turn did not stop")
+	}
+	go io.WriteString(w, "continue\r")
+	select {
+	case request := <-client.started:
+		if !strings.Contains(request, `first\n\nsecond\nthird`) || !strings.Contains(request, "continue") {
+			t.Fatal("lost history")
+		}
+	case <-ctx.Done():
+		t.Fatal("follow-up never started")
+	}
+	go io.WriteString(w, "\x03")
+	select {
+	case <-out.stopped:
+	case <-ctx.Done():
+		t.Fatal("second stop failed")
+	}
+	go io.WriteString(w, "/exit\r")
+	select {
 	case err = <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("expected cancellation, got %v", err)
+		if err != nil {
+			t.Fatal(err)
 		}
 	case <-ctx.Done():
 		t.Fatal("Ctrl+C did not stop worker")

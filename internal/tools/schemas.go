@@ -73,7 +73,7 @@ Use native tools for files.`, tools.Shell.Name, tools.Timeout/time.Second)
 		schemas = append(schemas, skillSchema())
 	}
 	if tools.Ask != nil {
-		schemas = append(schemas, tool("question", "Ask one consequential design question. Offer 2–5 distinct choices with tradeoffs and a one-based recommended index. The user can also delegate. Never ask for credentials or command approval.", `{
+		schemas = append(schemas, tool("question", "Use for user decisions instead of prose questions, including setup next steps and design choices. Offer 2–5 distinct choices with tradeoffs and a one-based recommended index. The user can also delegate. Never ask for credentials or command approval.", `{
 			"type":"object","additionalProperties":false,"required":["prompt","options","recommended"],
 			"properties":{"prompt":{"type":"string","maxLength":400},"options":{"type":"array","minItems":2,"maxItems":5,"items":{"type":"string","maxLength":180}},"recommended":{"type":"integer","minimum":1,"maximum":5}}
 		}`))
