@@ -47,6 +47,7 @@ type Run struct {
 	schemaBytes   int
 	usedTokens    int
 	recentActions []string
+	lastSummary   string
 }
 
 // Start freezes the system instructions and tool list once for prompt caching.

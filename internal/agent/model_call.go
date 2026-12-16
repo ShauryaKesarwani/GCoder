@@ -19,8 +19,19 @@ type UsageEvent struct {
 	ContextEstimate, ContextLimit int
 }
 
+func (run *Run) emitUsage() {
+	if run.OnUsage != nil {
+		s := run.stats
+		run.OnUsage(UsageEvent{Calls: s.Calls, Prompt: s.Prompt, Output: s.Output, CacheRate: s.CacheRate, ContextEstimate: s.ContextEstimate, ContextLimit: s.ContextLimit})
+	}
+}
+
+func (run *Run) contextEstimate(bytes, messages, floor int) int {
+	return max(bytes-run.schemaBytes/2+32*messages, floor) + min(4096, run.ContextLimit/16)
+}
+
 // Fit a reply into the remaining conversation window.
-func (run *Run) requestBody() ([]byte, error) {
+func (run *Run) requestBody(ctx context.Context) ([]byte, error) {
 	body, err := json.Marshal(run.request)
 	if err != nil {
 		return nil, err
@@ -37,17 +48,16 @@ func (run *Run) requestBody() ([]byte, error) {
 	}
 	estimate := len(body) - run.schemaBytes/2 + 32*len(run.request.Messages)
 	if max(estimate, run.usedTokens) >= run.ContextLimit*85/100 {
-		if changed, err := run.compact(len(body)); err != nil {
+		if changed, err := run.compact(ctx, len(body), false); err != nil {
 			return nil, err
 		} else if changed {
 			body, err = json.Marshal(run.request)
 			if err != nil {
 				return nil, err
 			}
-			estimate = len(body) - run.schemaBytes/2 + 32*len(run.request.Messages)
 		}
 	}
-	run.stats.ContextEstimate = max(estimate, run.usedTokens) + min(4096, run.ContextLimit/16)
+	run.stats.ContextEstimate = run.contextEstimate(len(body), len(run.request.Messages), run.usedTokens)
 	remaining := run.ContextLimit - run.stats.ContextEstimate
 	if remaining < 256 {
 		return nil, fmt.Errorf("estimated context limit reached (%d tokens); shorten the input or start a fresh session", run.ContextLimit)
@@ -61,43 +71,80 @@ func (run *Run) requestBody() ([]byte, error) {
 	return body, nil
 }
 
-// Only this method sends a model request.
 func (run *Run) callModel(ctx context.Context) (deepseek.Message, error) {
-	var empty deepseek.Message
-	body, err := run.requestBody()
+	body, err := run.requestBody(ctx)
 	if err != nil {
+		return deepseek.Message{}, err
+	}
+	return run.send(ctx, body, run.request.MaxTokens, false)
+}
+
+// Normal replies and optional summaries share the same accounting path.
+// A failed summary returns an empty message; accounting and log errors are fatal.
+func (run *Run) send(ctx context.Context, body []byte, maxTokens int, summary bool) (deepseek.Message, error) {
+	var empty deepseek.Message
+	if err := ctx.Err(); err != nil {
 		return empty, err
 	}
-	if err := run.Log.Write("session.jsonl", map[string]any{"request": json.RawMessage(body)}); err != nil {
+	purpose := "chat"
+	if summary {
+		purpose = "compaction"
+	}
+	if err := run.Log.Write("session.jsonl", map[string]any{"request": json.RawMessage(body), "purpose": purpose}); err != nil {
 		return empty, err
 	}
 
 	var reserved int64
 	if run.Budget != nil {
-		reserved, err = run.Budget.Reserve(run.request.MaxTokens)
+		var err error
+		reserved, err = run.Budget.Reserve(maxTokens)
 		if err != nil {
+			if summary {
+				return empty, nil
+			}
 			return empty, err
 		}
 	}
 	run.stats.Calls++
 	run.promptCalls++
-	fmt.Fprintf(run.Progress, "  [%d/%d] model · context ~%d/%d\n", run.promptCalls, run.MaxTurns, run.stats.ContextEstimate, run.ContextLimit)
+	if summary {
+		fmt.Fprintf(run.Progress, "  [%d/%d] summarizing older context\n", run.promptCalls, run.MaxTurns)
+	} else {
+		fmt.Fprintf(run.Progress, "  [%d/%d] model · context ~%d/%d\n", run.promptCalls, run.MaxTurns, run.stats.ContextEstimate, run.ContextLimit)
+	}
 	start := time.Now()
 	response, raw, callErr := run.Client.Complete(ctx, body)
 	elapsed := time.Since(start)
 
 	// Account for a response even if it turns out to be incomplete or invalid.
-	if err := run.recordUsage(response, raw, elapsed, reserved, callErr); err != nil {
+	if err := run.recordUsage(response, raw, elapsed, reserved, callErr, purpose, maxTokens); err != nil {
 		return empty, err
 	}
-	return response.Assistant()
+	if ctx.Err() != nil {
+		return empty, ctx.Err()
+	}
+	if callErr != nil {
+		if summary {
+			return empty, nil
+		}
+		return empty, callErr
+	}
+	reply, err := response.Assistant()
+	if summary && (err != nil || len(reply.Calls) != 0) {
+		return empty, nil
+	}
+	return reply, err
 }
 
-func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time.Duration, reserved int64, callErr error) error {
+func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time.Duration, reserved int64, callErr error, purpose string, maxTokens int) error {
+	effort := run.Effort
+	if purpose == "compaction" {
+		effort = "none"
+	}
 	record := map[string]any{
 		"endpoint": run.Endpoint, "compactions": run.stats.Compactions,
 		"prompt_number": run.stats.Prompts, "call_in_prompt": run.promptCalls,
-		"model": run.Model, "thinking": run.Effort, "id": response.ID,
+		"model": run.Model, "thinking": effort, "id": response.ID, "purpose": purpose,
 		"latency_ms": elapsed.Milliseconds(), "cost_nano_usd": nil,
 	}
 	if run.Budget != nil {
@@ -107,13 +154,16 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 		}
 	}
 	if callErr != nil {
-		// A timeout may still have been billed. Leave the reservation in place.
+		// A timeout may still have been billed. Charge the entire reservation.
+		var settlementError error
 		if run.Budget != nil {
 			*run.stats.CostNanoUSD += reserved
+			settlementError = run.Budget.Settle(reserved)
+			record["cost_nano_usd"] = reserved
 		}
 		run.stats.Add(deepseek.Usage{}, reserved)
 		record["error"] = callErr.Error()
-		return errors.Join(callErr, run.Log.Write("usage.jsonl", record))
+		return errors.Join(settlementError, run.Log.Write("usage.jsonl", record))
 	}
 
 	run.stats.Turns++
@@ -122,10 +172,7 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 		response.Usage.PromptDetails.Cached = nil
 	}
 	cost := run.stats.Add(response.Usage, reserved)
-	if run.OnUsage != nil {
-		s := run.stats
-		run.OnUsage(UsageEvent{Calls: s.Calls, Prompt: s.Prompt, Output: s.Output, CacheRate: s.CacheRate, ContextEstimate: s.ContextEstimate, ContextLimit: s.ContextLimit})
-	}
+	run.emitUsage()
 	var settlementError error
 	if run.Budget != nil {
 		*run.stats.CostNanoUSD += cost
@@ -152,10 +199,12 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 	if run.RequireNativeCache && thisCall.MissingCache {
 		return errors.New("missing or inconsistent prompt_cache_hit_tokens / prompt_cache_miss_tokens; check Respan pass-through before another run")
 	}
-	if thisCall.Prompt+thisCall.Output > int64(run.ContextLimit) || thisCall.Output > int64(run.request.MaxTokens) {
+	if thisCall.Prompt+thisCall.Output > int64(run.ContextLimit) || thisCall.Output > int64(maxTokens) {
 		return errors.New("provider token limits exceeded")
 	}
-	run.usedTokens = int(thisCall.Prompt + thisCall.Output)
+	if purpose == "chat" {
+		run.usedTokens = int(thisCall.Prompt + thisCall.Output)
+	}
 	return nil
 }
 

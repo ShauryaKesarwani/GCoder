@@ -32,7 +32,7 @@ func TestCompactPreservesDecisionsAndWholeBatches(t *testing.T) {
 	batch("old", strings.Repeat("x", 10000))
 	batch("latest", "real result")
 	for i := 1; i <= 2; i++ {
-		raw, err := run.requestBody()
+		raw, err := run.requestBody(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +44,7 @@ func TestCompactPreservesDecisionsAndWholeBatches(t *testing.T) {
 		if run.stats.Compactions != i || len(m) != 7 || m[0].Content != "stable" || !strings.Contains(m[1].Content, "notes.rs") || m[2].Content != "original task" || m[3].Calls[0].ID != m[4].CallID || m[4].Content != "SQLite" || m[5].Calls[0].ID != m[6].CallID || m[6].Content != "real result" {
 			t.Fatal("lost context or split a batch")
 		}
-		again, err := run.requestBody()
+		again, err := run.requestBody(t.Context())
 		if err != nil || string(raw) != string(again) {
 			t.Fatal("checkpoint did not stabilize")
 		}
@@ -83,7 +83,7 @@ func TestArchivedEvidenceSurvivesCompaction(t *testing.T) {
 	}
 	run.request.Messages = append(run.request.Messages, deepseek.Message{Role: "assistant", Content: "done"}, deepseek.Message{Role: "user", Content: "follow up"})
 	run.usedTokens = run.ContextLimit
-	raw, err := run.requestBody()
+	raw, err := run.requestBody(t.Context())
 	if err != nil || strings.Contains(string(raw), "aaaaaaaaaa") || !strings.Contains(run.request.Messages[1].Content, "read_output id=1") {
 		t.Fatal("lost reference or replayed stale result", err)
 	}
@@ -119,7 +119,7 @@ func TestMixedDecisionAndActiveBatches(t *testing.T) {
 		{Role: "tool", CallID: "b", Content: "7 bytes"},
 	}
 	run.usedTokens = 19000
-	if _, err := run.requestBody(); err != nil {
+	if _, err := run.requestBody(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	m := run.request.Messages

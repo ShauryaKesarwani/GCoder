@@ -49,7 +49,14 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 		case "":
 			continue
 		case "/help":
-			fmt.Fprintln(output, "/todos    Show task progress\n/skills   List available skills\n/session  Show workspace and logs\n/exit     End the session")
+			fmt.Fprintln(output, "/todos    Show task progress\n/skills   List available skills\n/session  Show workspace and logs\n/compact  Summarize older context (may use one model call)\n/exit     End the session")
+			continue
+		case "/compact":
+			status, err := conversation.Compact(ctx)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintln(output, status)
 			continue
 		case "/skills":
 			catalog := conversation.Tools.Guidance.Catalog()

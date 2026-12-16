@@ -77,6 +77,10 @@ file contains tests, not code executed by the normal CLI.
 - `internal/agent/compact.go`: makes a smaller active request when the context
   fills. Think of it as a new Python list referencing the retained messages;
   `history.jsonl` keeps the original sequence. [Cache impact](../benchmark.md#compaction).
+- `internal/agent/summarize.go`: sends a bounded digest to the same model
+  without tools. `send` in `model_call.go` meters the summary like a chat
+  request; it never recursively calls `requestBody`. An unusable summary
+  leaves the local checkpoint intact.
 - `internal/tools/outputs.go`: like a Python temporary file plus a list of
   `(start, size, label)` records. `execute_tools.go` redacts output, saves it
   when long, and passes a preview to the model. `read_output` uses the ID to

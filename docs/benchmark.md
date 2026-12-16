@@ -46,16 +46,33 @@ estimates, total calls, input/output tokens, wall time and success evidence.
 
 ## Compaction
 
-At 85% estimated or reported usage, GCoder attempts a deterministic local
+At 85% estimated or reported usage, GCoder first builds a deterministic local
 checkpoint immediately after the frozen system message. It retains user
 instructions and question answers. It walks backwards through the active
 prompt, keeping whole exchanges up to a byte budget of `min(60 KiB, context
 limit / 5)` and always keeping the latest batch. Older tool results become
 references; a mixed batch with a question retains all IDs but replaces stale
 sibling results with notes. The checkpoint summarizes up to 12 recent actions
-and the current todo state. No summary API call.
+and the current todo state. `/compact` also makes the most recently completed
+turn eligible. It does not add a user message or reset the prompt allowance.
+
+If the local checkpoint saves space, GCoder can spend **one** call to the
+configured model on a separate, tool-free digest. It uses short excerpts,
+action notes, previous summary and todo state, not the full transcript or
+archived outputs. The response is limited to 512 tokens and 45 seconds.
+The generated summary supplements the local evidence only if it fits and
+still saves space. An unavailable model, invalid answer, tool request,
+timeout or insufficient call allowance leaves the local checkpoint in use.
+Automatic compaction reserves the last prompt call for the task. Cancellation,
+accounting and logging failures still stop the run.
+
+`usage.jsonl` marks these calls with `purpose: compaction`. Include their
+usage and cost in the benchmark. A failed transport retains the full cost
+reservation and makes the aggregate cache rate unknown. `session.jsonl`
+identifies the applied checkpoint as `model` or `local`.
 The original sanitized transcript remains append-only. A checkpoint requires
-more than 512 bytes of savings. Oversized retained content can still stop a run.
+more than 512 bytes of savings automatically, or any savings when requested
+manually. Oversized retained content can still stop a run.
 
 The changed prefix can cost cache hits on the next call. `session.jsonl`
 records the boundary and byte counts; compare native usage immediately before

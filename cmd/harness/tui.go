@@ -64,6 +64,11 @@ func richChat(ctx context.Context, conversation *agent.Run, input io.Reader, out
 	var worker sync.WaitGroup
 	m.ask = func(prompt string) {
 		worker.Go(func() {
+			if strings.TrimSpace(prompt) == "/compact" {
+				status, err := conversation.Compact(work)
+				p.Send(tuiReply{status, err})
+				return
+			}
 			answer, err := conversation.Ask(work, prompt)
 			p.Send(tuiReply{answer, err})
 		})
@@ -85,6 +90,7 @@ type tuiModel struct {
 	run           *agent.Run
 	ask           func(string)
 	busy          bool
+	compacting    bool
 	err           error
 	started       time.Time
 	usage         agent.UsageEvent
@@ -147,9 +153,12 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case v.err != nil:
 			m.err = v.err
 			return m, tea.Quit
+		case m.compacting:
+			m.history.add("GCoder", v.answer)
 		default:
 			m.history.add("Agent", v.answer)
 		}
+		m.compacting = false
 		m.resize(m.width, m.height)
 		cmd = m.input.Focus()
 	case tea.KeyMsg:
@@ -209,7 +218,10 @@ func (m *tuiModel) submit() tea.Cmd {
 	case "/session":
 		text = fmt.Sprintf("Workspace: %s\nSession: %s", m.run.Tools.Root.Name(), m.run.Log.Dir)
 	default:
-		m.history.add("You", m.run.Log.Clean(prompt))
+		m.compacting = strings.TrimSpace(prompt) == "/compact"
+		if !m.compacting {
+			m.history.add("You", m.run.Log.Clean(prompt))
+		}
 		m.input.Blur()
 		m.busy = true
 		m.ask(prompt)

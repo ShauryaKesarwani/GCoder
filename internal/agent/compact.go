@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -8,9 +9,28 @@ import (
 	"gcoder/internal/provider/deepseek"
 )
 
+// Compact is an interactive command, not another user prompt or todo.
+func (run *Run) Compact(ctx context.Context) (string, error) {
+	body, err := json.Marshal(run.request)
+	if err != nil {
+		return "", err
+	}
+	changed, err := run.compact(ctx, len(body), true)
+	if err != nil {
+		return "", err
+	}
+	if !changed {
+		return "No older context worth compacting.", nil
+	}
+	return "Context compacted.", nil
+}
+
 // Compact only the next request. history.jsonl remains the original transcript.
 // A batch is one assistant message and all its results, never a partial tool call.
-func (run *Run) compact(before int) (bool, error) {
+func (run *Run) compact(ctx context.Context, before int, manual bool) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	messages := run.request.Messages
 	start := 1
 	if run.stats.Compactions > 0 {
@@ -19,13 +39,19 @@ func (run *Run) compact(before int) (bool, error) {
 	// Keep a bounded suffix of the active prompt. A new prompt means the
 	// previous tools are historical, even if the last tool result was tiny.
 	last := activeSuffix(messages, start, min(60<<10, run.ContextLimit/5))
+	// Between prompts all completed turns are eligible, even in a short chat.
+	if manual && len(messages) > start && messages[len(messages)-1].Role == "assistant" {
+		last = len(messages)
+	}
 	kept := []deepseek.Message{messages[0], {Role: "assistant"}}
 	var notes []string
+	var digest []string
 	for i := start; i < last; {
 		m := messages[i]
 		end := i + 1 + len(m.Calls)
 		if m.Role == "user" {
 			kept = append(kept, m)
+			digest = append(digest, "User: "+excerpt(m.Content))
 			i = end
 			continue
 		}
@@ -37,6 +63,7 @@ func (run *Run) compact(before int) (bool, error) {
 		for j, call := range m.Calls {
 			if call.Function.Name == "question" {
 				decision = true
+				digest = append(digest, "Decision: "+excerpt(call.Function.Arguments)+" → "+excerpt(batch[j+1].Content))
 				continue
 			}
 			if batch[j+1].Archived {
@@ -51,7 +78,9 @@ func (run *Run) compact(before int) (bool, error) {
 			kept = append(kept, batch...)
 		} else if m.Content != "" {
 			notes = append(notes, excerpt(m.Content))
+			digest = append(digest, "Assistant: "+shortText(m.Content, 1200))
 		}
+		digest = append(digest, actions...)
 		notes = append(notes, actions...)
 		i = end
 	}
@@ -70,6 +99,9 @@ func (run *Run) compact(before int) (bool, error) {
 		checkpoint += "\nTasks (use todo {} for full state):\n" + string(tasks[:min(1200, len(tasks))])
 	}
 	kept[1].Content = checkpoint
+	if run.lastSummary != "" {
+		kept[1].Content += "\nPrevious summary:\n" + run.lastSummary
+	}
 	next := run.request
 	next.Messages = kept
 	next.MaxTokens = 8192
@@ -78,17 +110,44 @@ func (run *Run) compact(before int) (bool, error) {
 		return false, err
 	}
 	// Avoid churning the cached prefix for tiny savings.
-	if len(body)+512 >= before {
+	margin := 512
+	if manual {
+		margin = 0
+	}
+	if len(body)+margin >= before {
 		return false, nil
 	}
-	if err := run.Log.Write("session.jsonl", map[string]any{"compaction": run.stats.Compactions + 1, "before_bytes": before, "after_bytes": len(body), "after_call": run.stats.Calls}); err != nil {
+	mode := "local"
+	summary, err := run.summarize(ctx, digest, checkpoint, manual)
+	if err != nil {
+		return false, err
+	}
+	if summary != "" {
+		// Keep the deterministic evidence and IDs even if the model omits them.
+		fallback := kept[1].Content
+		kept[1].Content = checkpoint + "\nSummary:\n" + summary
+		candidate, err := json.Marshal(next)
+		if err != nil {
+			return false, err
+		}
+		if len(candidate)+margin < before && run.contextEstimate(len(candidate), len(kept), 0)+256 <= run.ContextLimit {
+			body = candidate
+			mode = "model"
+			run.lastSummary = summary
+		} else {
+			kept[1].Content = fallback
+		}
+	}
+	if err := run.Log.Write("session.jsonl", map[string]any{"compaction": run.stats.Compactions + 1, "mode": mode, "manual": manual, "before_bytes": before, "after_bytes": len(body), "after_call": run.stats.Calls}); err != nil {
 		return false, err
 	}
 	run.request = next
 	run.recentActions = notes
 	run.stats.Compactions++
 	run.usedTokens = 0 // prior usage describes a different request prefix
-	fmt.Fprintf(run.Progress, "  context compacted: %d → %d bytes\n", before, len(body))
+	run.stats.ContextEstimate = run.contextEstimate(len(body), len(kept), 0)
+	run.emitUsage()
+	fmt.Fprintf(run.Progress, "  context compacted (%s): %d → %d bytes\n", mode, before, len(body))
 	return true, nil
 }
 
