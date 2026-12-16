@@ -73,7 +73,7 @@ func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (
 		args = args[1:]
 	}
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
-	envPath := flags.String("env-file", "", "trusted configuration file (default GCODER_ENV_FILE or launch directory .env)")
+	envPath := flags.String("env-file", "", "configuration file (default: launch .env, then ~/.gcoder/.env; GCODER_ENV_FILE overrides discovery)")
 	workspace := flags.String("workspace", DefaultWorkspace, "root for file tools (or pass PATH)")
 	state := flags.String("state-dir", "", "private state outside the workspace")
 	flags.StringVar(&settings.Prompt, "prompt", "", "one task (default: terminal conversation or piped stdin)")
@@ -112,7 +112,11 @@ func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (
 	}
 	optional := !set["env-file"] && *envPath == ""
 	if optional {
-		*envPath = ".env"
+		path, err := defaultEnvPath()
+		if err != nil {
+			return settings, err
+		}
+		*envPath = path
 	}
 	defaults, err := envFile(*envPath)
 	if err != nil && !(optional && errors.Is(err, os.ErrNotExist)) {
@@ -476,6 +480,23 @@ func parseBudget(s string) (int64, error) {
 		return 0, bad
 	}
 	return int64(cents) * (metrics.Dollar / 100), nil
+}
+
+// Select one file, not a merged set: a launch-directory config wins over home.
+// Never search a separately selected workspace or arbitrary parent directories.
+func defaultEnvPath() (string, error) {
+	paths := []string{".env"}
+	if home, err := os.UserHomeDir(); err == nil {
+		paths = append(paths, filepath.Join(home, ".gcoder", ".env"), filepath.Join(home, ".gcoder", "harness.env"))
+	}
+	for _, path := range paths {
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	return ".env", nil
 }
 
 func envFile(path string) (map[string]string, error) {

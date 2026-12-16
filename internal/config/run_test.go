@@ -21,8 +21,51 @@ func mockRun(t *testing.T) []string {
 	}
 	t.Setenv("THINKING", "auto")
 	t.Setenv("GCODER_ENV_FILE", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("STATE_DIR", t.TempDir())
 	return []string{"run", "--base-url", "http://127.0.0.1:8080", "--prompt", "task"}
+}
+
+func TestAutomaticEnvDiscovery(t *testing.T) {
+	args := mockRun(t)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, ".gcoder")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	global := filepath.Join(dir, ".env")
+	if err := os.WriteFile(global, []byte("MAX_TURNS=17\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse(args, nil)
+	if err != nil || cfg.MaxTurns != 17 {
+		t.Fatalf("global config: turns=%d err=%v", cfg.MaxTurns, err)
+	}
+	project := t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, ".env"), []byte("MAX_TURNS=99\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Parse(append(args, "--workspace", project), nil)
+	if err != nil || cfg.MaxTurns != 17 {
+		t.Fatalf("target workspace must not select config: %v", err)
+	}
+	if err := os.WriteFile(".env", []byte("MAX_TURNS=23\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = Parse(args, nil)
+	if err != nil || cfg.MaxTurns != 23 {
+		t.Fatalf("local config: turns=%d err=%v", cfg.MaxTurns, err)
+	}
+	t.Setenv("MAX_TURNS", "31")
+	cfg, err = Parse(args, nil)
+	if err != nil || cfg.MaxTurns != 31 {
+		t.Fatalf("environment override: turns=%d err=%v", cfg.MaxTurns, err)
+	}
 }
 
 func TestWorkspaceAndTrustedConfig(t *testing.T) {

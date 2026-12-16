@@ -100,7 +100,7 @@ The changed prefix can cost cache hits on the next call. `session.jsonl`
 records the boundary and byte counts; compare native usage immediately before
 and after, including **every** call in the score. If none occurred, say so.
 
-Before compaction, long results already use [bounded previews](../README.md#large-tool-results).
+Before compaction, long results already use bounded previews with session-private output references.
 Reducing replay bytes and improving hit rate are different objectives: fewer
 replayed tokens can lower cost even when the percentage of hits falls.
 

@@ -1,7 +1,7 @@
 # Search selection and implementation status
 
 `SEARCH_PROVIDER=auto|keyless|firecrawl|deepseek|off` selects one backend at startup.
-See the [README](../../README.md#switching-web-providers) for credentials.
+See the [README](../../README.md#configure-once) for credentials.
 All adapters implement `Search` and `Fetch` in `internal/search` and return
 `{title, url, text}` records. Model-visible schemas stay identical across providers.
 

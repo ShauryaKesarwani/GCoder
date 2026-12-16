@@ -21,6 +21,7 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] One FreeInference `deepseek-v4-flash` smoke request via Go provider: valid read call, SDK decoded same response locally. This was not an official benchmark run.
 
 ## Stage 2 — Workspace and CLI
+- [x] Simplify the interviewer README with UI-first project commands and Linux/macOS/Windows build/install instructions. Automatically select launch `.env`, then `~/.gcoder/.env` (legacy `harness.env` fallback); test precedence and prevent target-workspace config loading.
 - [x] Read root `AGENTS.md` once at startup with rooted, bounded access and a stable session prefix.
 - [x] Select projects via `run PATH`, `--workspace` or `WORKSPACE`, and trusted settings via `--env-file` or `GCODER_ENV_FILE`; tested from outside the project.
 - [x] Default to 60 model calls per prompt, reset on follow-up, preserve cumulative spending, context, history and counters. Verify small windows and call-limit recovery.
@@ -58,6 +59,8 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [ ] Verify direct DeepSeek Search/Fetch with authorized credentials and reconcile actual charges.
 
 ## Stage 6 — Benchmark preparation and offline rehearsal
+
+- [ ] Final Linux readiness gate (checked 2026-12-16): harness tests/race/vet/build and strict/default offline rehearsals pass; preflight fails because Loco is missing. Install Loco only with approval, confirm CLI flags and SQLite/build dependencies, rehearse real generation, run the independent verifier and browser CRUD checks, then confirm Respan balance/rate bounds and authorize the fresh cold run. No paid benchmark was started during this check.
 
 - [x] Record interviewer clarification: $5 final Respan run, cold cache, required compaction, minimal frontend, one-shot sufficient.
 - [~] [Standalone task](benchmark/task.md), launch and preflight. Rust/Cargo, Git and curl available. Loco missing; check SQLite dependencies.

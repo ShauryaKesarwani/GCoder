@@ -16,7 +16,7 @@
 The first experiment gave the OpenAI Go SDK and a small HTTP client the same
 two-turn file-read task on a fake server. Both reached the same answer, but
 the SDK needed extra handling to replay DeepSeek reasoning and read cache
-counters. The [HTTP client](../README.md#sdk-comparison) kept those fields explicit.
+counters. The [HTTP client](../internal/provider/deepseek/client.go) kept those fields explicit.
 `c0e4b40` · `6d92baf`
 
 ### 2. Turn a reply into a working loop
@@ -50,7 +50,7 @@ prompt also asks the agent to support success claims with tool results.
 
 `harness run PATH` opens an existing project. A separate `--env-file` keeps
 the model settings independent of that project's own `.env`. The CLI can now
-run from another directory on Linux; the [PowerShell guide](../README.md#windows-powershell)
+run from another directory on Linux; the [build instructions](../README.md#build-and-install)
 shows the equivalent Windows commands. Search configuration validates keys
 before the first request.
 
@@ -88,7 +88,7 @@ You> continue
 ```
 
 The new ordered transcript and todo snapshots survive exit. They support
-inspection, not automatic resume. [What is saved](../README.md#session-records).
+inspection, not automatic resume. [Feature reference](features.md).
 
 ### 8. Live FreeInference check · 16 December 2026
 
