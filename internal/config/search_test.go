@@ -20,7 +20,7 @@ func TestSearchSwitch(t *testing.T) {
 	if err := os.Unsetenv("SEARCH_PROVIDER"); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"run", "--allow-paid", "--prompt", "test"}
+	args := []string{"run", "--env-file", ".env", "--allow-paid", "--prompt", "test"}
 	for _, provider := range []string{"firecrawl", "deepseek", "off", "unknown"} {
 		if err := os.WriteFile(".env", []byte("SEARCH_PROVIDER="+provider), 0600); err != nil {
 			t.Fatal(err)

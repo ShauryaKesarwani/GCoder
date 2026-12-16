@@ -35,6 +35,7 @@ type Config struct {
 	Model          string
 	Effort         string
 	MaxTurns       int
+	ContextLimit   int
 	Redactions     []string
 	SearchProvider string
 	SearchKey      string
@@ -45,14 +46,60 @@ type Config struct {
 }
 
 // Parse resolves the CLI before opening a workspace or making any requests.
-// Priority: explicit flag, process environment, .env, built-in default.
+// Priority: explicit flag, process environment, selected env file, built-in default.
 func Parse(args []string, input io.Reader) (Config, error) {
 	var settings Config
 	if len(args) == 0 || args[0] != "run" {
-		return settings, errors.New("usage: harness run [--workspace DIR] [--prompt TEXT | --prompt-file FILE]")
+		return settings, errors.New("usage: harness run [PATH | --workspace DIR] [--env-file FILE] [--prompt TEXT | --prompt-file FILE]")
 	}
-	defaults, err := envFile()
-	if err != nil {
+	// flag stops at the first positional argument. Allow PATH before flags too.
+	args = args[1:]
+	var paths []string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		paths = append(paths, args[0])
+		args = args[1:]
+	}
+	flags := flag.NewFlagSet("run", flag.ContinueOnError)
+	envPath := flags.String("env-file", "", "trusted configuration file (default GCODER_ENV_FILE or launch directory .env)")
+	workspace := flags.String("workspace", DefaultWorkspace, "root for file tools (or pass PATH)")
+	state := flags.String("state-dir", "", "private state outside the workspace")
+	flags.StringVar(&settings.Prompt, "prompt", "", "one task (default: terminal conversation or piped stdin)")
+	file := flags.String("prompt-file", "", "task file")
+	flags.StringVar(&settings.URL, "base-url", endpoint, "OpenAI-compatible base URL, including /v1 if required")
+	model := flags.String("model", deepseek.Model, "chat completion model ID")
+	flags.BoolVar(&settings.Paid, "allow-paid", false, "authorize live HTTPS requests for a one-shot task")
+	effort := flags.String("thinking", "auto", "auto, none, low, high, max")
+	turns := flags.String("max-turns", "60", "maximum model calls per user prompt")
+	contextLimit := flags.String("context-limit", "", "model context window in tokens (default: model-specific)")
+	timeout := flags.String("command-timeout", "10m", "default and maximum timed command duration; background start may request session lifetime")
+	flags.Func("allow-command", "preapprove one exact shell command (repeatable)", func(command string) error {
+		settings.AllowedCommands = append(settings.AllowedCommands, command)
+		return nil
+	})
+	budget := flags.String("budget-usd", "5", "cumulative USD cap (max 5)")
+	if err := flags.Parse(args); err != nil {
+		return settings, err
+	}
+	set := make(map[string]bool)
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	paths = append(paths, flags.Args()...)
+	if len(paths) > 1 || len(paths) == 1 && set["workspace"] {
+		return settings, errors.New("specify one workspace via PATH or --workspace")
+	}
+	if err := settings.selectInput(set, *file, input); err != nil {
+		return settings, err
+	}
+	// Resolve configuration before selecting a project. Never auto-load
+	// a different project's .env merely because it is the target workspace.
+	if !set["env-file"] {
+		*envPath = os.Getenv("GCODER_ENV_FILE")
+	}
+	optional := !set["env-file"] && *envPath == ""
+	if optional {
+		*envPath = ".env"
+	}
+	defaults, err := envFile(*envPath)
+	if err != nil && !(optional && errors.Is(err, os.ErrNotExist)) {
 		return settings, err
 	}
 	get := func(name, fallback string) string {
@@ -64,45 +111,46 @@ func Parse(args []string, input io.Reader) (Config, error) {
 		}
 		return fallback
 	}
-	flags := flag.NewFlagSet("run", flag.ContinueOnError)
-	flags.StringVar(&settings.Workspace, "workspace", DefaultWorkspace, "root for file tools")
-	flags.StringVar(&settings.State, "state-dir", get("STATE_DIR", ""), "private state outside the workspace")
-	flags.StringVar(&settings.Prompt, "prompt", "", "one task (default: terminal conversation or piped stdin)")
-	file := flags.String("prompt-file", "", "task file")
+	value := func(flagName, name, arg string) string {
+		if set[flagName] {
+			return arg
+		}
+		return get(name, arg)
+	}
+	settings.Workspace = value("workspace", "WORKSPACE", *workspace)
+	if len(paths) == 1 {
+		settings.Workspace = paths[0]
+	}
+	settings.State = value("state-dir", "STATE_DIR", *state)
 	base := strings.TrimRight(get("MODEL_BASE_URL", endpoint), "/")
-	flags.StringVar(&settings.URL, "base-url", base, "OpenAI-compatible base URL, including /v1 if required")
-	flags.StringVar(&settings.Model, "model", get("MODEL_NAME", deepseek.Model), "chat completion model ID")
-	flags.BoolVar(&settings.Paid, "allow-paid", false, "authorize live HTTPS requests for a one-shot task")
-	flags.StringVar(&settings.Effort, "thinking", get("THINKING", "auto"), "auto, none, low, high, max")
-	turns := flags.String("max-turns", get("MAX_TURNS", "80"), "model call limit")
-	timeout := flags.String("command-timeout", get("COMMAND_TIMEOUT", "10m"), "default and maximum timed command duration; background start may request session lifetime")
-	flags.Func("allow-command", "preapprove one exact shell command (repeatable)", func(command string) error {
-		settings.AllowedCommands = append(settings.AllowedCommands, command)
-		return nil
-	})
-	budget := flags.String("budget-usd", get("BUDGET_USD", "5"), "cumulative USD cap (max 5)")
-	if err := flags.Parse(args[1:]); err != nil {
-		return settings, err
+	if !set["base-url"] {
+		settings.URL = base
 	}
-	if err := settings.selectInput(flags, *file, input); err != nil {
-		return settings, err
-	}
-	settings.Model = strings.TrimSpace(settings.Model)
+	settings.Effort = value("thinking", "THINKING", *effort)
+	settings.Model = strings.TrimSpace(value("model", "MODEL_NAME", *model))
 	if settings.Model == "" || strings.ContainsAny(settings.Model, "\r\n\t") {
 		return settings, errors.New("provide a nonempty model ID via MODEL_NAME or --model")
 	}
 	if _, err := deepseek.NewRequest(settings.Model, settings.Effort, 8192); err != nil {
 		return settings, err
 	}
-	settings.MaxTurns, err = strconv.Atoi(*turns)
+	settings.MaxTurns, err = strconv.Atoi(value("max-turns", "MAX_TURNS", *turns))
 	if err != nil || settings.MaxTurns < 1 {
 		return settings, errors.New("max-turns must be positive")
 	}
-	settings.CommandTimeout, err = time.ParseDuration(*timeout)
+	if !set["context-limit"] {
+		*contextLimit = get("CONTEXT_LIMIT", strconv.Itoa(defaultContext(settings.Model)))
+	}
+	settings.ContextLimit, err = strconv.Atoi(*contextLimit)
+	if err != nil || settings.ContextLimit < 1 {
+		return settings, errors.New("context-limit must be a positive token count")
+	}
+	settings.ContextLimit = min(settings.ContextLimit, metrics.Context)
+	settings.CommandTimeout, err = time.ParseDuration(value("command-timeout", "COMMAND_TIMEOUT", *timeout))
 	if err != nil || settings.CommandTimeout < time.Second {
 		return settings, errors.New("command-timeout must be a duration of at least 1s")
 	}
-	settings.Budget, err = parseBudget(*budget)
+	settings.Budget, err = parseBudget(value("budget-usd", "BUDGET_USD", *budget))
 	if err != nil {
 		return settings, err
 	}
@@ -135,18 +183,19 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	return settings, err
 }
 
+func defaultContext(model string) int {
+	switch model {
+	case "gpt-4o", "gpt-4o-mini":
+		return 128_000
+	default:
+		return metrics.Context
+	}
+}
+
 // Explicit task flags and pipes stay one-shot. Only a bare terminal gets a chat loop.
-func (settings *Config) selectInput(flags *flag.FlagSet, file string, input io.Reader) error {
-	promptSet, fileSet := false, false
-	flags.Visit(func(f *flag.Flag) {
-		if f.Name == "prompt" {
-			promptSet = true
-		}
-		if f.Name == "prompt-file" {
-			fileSet = true
-		}
-	})
-	if flags.NArg() != 0 || (promptSet && fileSet) {
+func (settings *Config) selectInput(set map[string]bool, file string, input io.Reader) error {
+	promptSet, fileSet := set["prompt"], set["prompt-file"]
+	if promptSet && fileSet {
 		return errors.New("specify a single task source via flags or stdin")
 	}
 	if (promptSet && strings.TrimSpace(settings.Prompt) == "") || (fileSet && file == "") {
@@ -275,6 +324,9 @@ func isTerminal(input io.Reader) bool {
 // Create only the default workspace. Reject a symlink here: resolving it
 // silently could make a bare "harness run" grant access to a different tree.
 func workspacePath(path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", errors.New("workspace path must not be empty")
+	}
 	if path == DefaultWorkspace {
 		if err := os.Mkdir(path, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 			return "", err
@@ -291,7 +343,18 @@ func workspacePath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.EvalSymlinks(absolute)
+	resolved, err := filepath.EvalSymlinks(absolute)
+	if err != nil {
+		return "", err
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() {
+		return "", errors.New("workspace must be a directory")
+	}
+	return resolved, nil
 }
 
 func privateDir(workspace, path string) (string, error) {
@@ -325,12 +388,9 @@ func parseBudget(s string) (int64, error) {
 	return int64(cents) * (metrics.Dollar / 100), nil
 }
 
-func envFile() (map[string]string, error) {
+func envFile(path string) (map[string]string, error) {
 	m := map[string]string{}
-	f, err := os.Open(".env")
-	if errors.Is(err, os.ErrNotExist) {
-		return m, nil
-	}
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +403,7 @@ func envFile() (map[string]string, error) {
 		}
 		k, v, ok := strings.Cut(text, "=")
 		if !ok {
-			return nil, fmt.Errorf("expected KEY=value in .env line %d", line)
+			return nil, fmt.Errorf("expected KEY=value in %s line %d", path, line)
 		}
 		m[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
 	}
