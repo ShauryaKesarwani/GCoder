@@ -71,10 +71,12 @@ type Choice struct {
 
 // Pointer fields distinguish a reported zero from an absent counter (nil).
 type Usage struct {
-	Prompt        *int64 `json:"prompt_tokens"`
-	Output        *int64 `json:"completion_tokens"`
-	Hit           *int64 `json:"prompt_cache_hit_tokens"`
-	Miss          *int64 `json:"prompt_cache_miss_tokens"`
+	Reasoning     *int64          `json:"reasoning_tokens,omitempty"`
+	CostUSD       json.RawMessage `json:"cost_usd,omitempty"`
+	Prompt        *int64          `json:"prompt_tokens"`
+	Output        *int64          `json:"completion_tokens"`
+	Hit           *int64          `json:"prompt_cache_hit_tokens"`
+	Miss          *int64          `json:"prompt_cache_miss_tokens"`
 	PromptDetails struct {
 		Cached *int64 `json:"cached_tokens"`
 	} `json:"prompt_tokens_details"`

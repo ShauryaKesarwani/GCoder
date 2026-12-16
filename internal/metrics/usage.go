@@ -1,6 +1,12 @@
 package metrics
 
-import "gcoder/internal/provider/deepseek"
+import (
+	"math"
+	"strconv"
+	"strings"
+
+	"gcoder/internal/provider/deepseek"
+)
 
 // Peak Flash prices in billionths of a USD per token, checked 2026-12-15.
 const (
@@ -16,13 +22,24 @@ type Totals struct {
 	Hit, Miss                                     int64
 	MissingCache, MissingTokens, MissingReasoning bool
 	CacheRate                                     *float64
+	ProviderCostUSD                               float64
+	ProviderCostReports                           int
 }
 
 // Add returns the peak cost or the entire reservation when billing is unclear.
 func (t *Totals) Add(u deepseek.Usage, reserved int64) int64 {
 	valid := func(n *int64) bool { return n != nil && *n >= 0 && *n <= Context }
-	if valid(u.Details.Reasoning) {
-		t.Reasoning += *u.Details.Reasoning
+	// Provider-reported cost is informational; never use it to lower reservations.
+	if cost, err := strconv.ParseFloat(strings.Trim(string(u.CostUSD), `"`), 64); err == nil && cost >= 0 && !math.IsInf(t.ProviderCostUSD+cost, 0) {
+		t.ProviderCostUSD += cost
+		t.ProviderCostReports++
+	}
+	reasoning := u.Details.Reasoning
+	if !valid(reasoning) {
+		reasoning = u.Reasoning
+	}
+	if valid(reasoning) {
+		t.Reasoning += *reasoning
 	} else {
 		t.MissingReasoning = true
 	}

@@ -22,7 +22,10 @@ func New(state string, keys ...string) (*Log, error) {
 	return &Log{Dir: dir, keys: keys}, nil
 }
 
-var credential = regexp.MustCompile(`(?i)(bearer\s+|(?:api[_-]?key|password|token|secret)\s*[:=]\s*["']?)[^\s"',;]+|sk-[a-zA-Z0-9_-]{12,}`)
+var credential = regexp.MustCompile(`(?i)bearer\s+[^\s"',;]+|sk-[a-zA-Z0-9_-]{12,}`)
+var assignment = regexp.MustCompile(`(?i)(?:api[_-]?key|password|token|secret|authorization)["']?(?:[ \t]*:[ \t]*(?:String|&str|str))?\s*[:=]\s*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s,;]+)`)
+var declaration = regexp.MustCompile(`^[a-zA-Z_-]+:\s*(?:String|&str|Option<String>|Option<&str>|str|string)$`)
+var authHeader = regexp.MustCompile(`(?im)\bauthorization:[ \t]*(?:basic|bearer)[ \t]+[^\s"',;]+`)
 
 func (l *Log) Clean(s string) string {
 	for _, key := range l.keys {
@@ -30,6 +33,14 @@ func (l *Log) Clean(s string) string {
 			s = strings.ReplaceAll(s, key, "[redacted]")
 		}
 	}
+	s = authHeader.ReplaceAllString(s, "[redacted]")
+	s = assignment.ReplaceAllStringFunc(s, func(match string) string {
+		// Keep type annotations, but never exempt quoted literals or assignments.
+		if declaration.MatchString(match) {
+			return match
+		}
+		return "[redacted]"
+	})
 	return credential.ReplaceAllString(s, "[redacted]")
 }
 
@@ -43,6 +54,18 @@ func (l *Log) sanitize(v any) any {
 		}
 	case map[string]any:
 		for k, item := range x {
+			// Function arguments are JSON encoded inside a string. Decode once
+			// so quotes around source literals don't hide their values.
+			if k == "arguments" {
+				if raw, ok := item.(string); ok {
+					var args map[string]any
+					if json.Unmarshal([]byte(raw), &args) == nil && args != nil {
+						data, _ := json.Marshal(l.sanitize(args))
+						x[k] = string(data)
+						continue
+					}
+				}
+			}
 			switch strings.ToLower(k) {
 			case "reasoning_content", "authorization", "api_key", "password", "secret", "token":
 				x[k] = "[redacted]"
