@@ -13,6 +13,9 @@ import (
 type summary struct {
 	metrics.Totals
 	Model                                  string
+	Workspace, Started                     string
+	Prompts, PromptLimits                  int
+	TodosTotal, TodosCompleted             int
 	Calls, Turns, ToolSuccess, ToolFailure int
 	ElapsedMS                              int64
 	CostNanoUSD                            *int64
@@ -39,6 +42,8 @@ func (run *Run) Finish(reason error) error {
 	run.stats.Termination = "model completed; not independently verified"
 	if run.stats.Turns == 0 {
 		run.stats.Termination = "no prompts submitted"
+	} else if run.promptLimited {
+		run.stats.Termination = ErrTurnLimit.Error()
 	}
 	if reason != nil {
 		run.stats.Termination = reason.Error()
@@ -60,6 +65,6 @@ func (stats summary) print(output io.Writer) {
 	if stats.CostNanoUSD != nil {
 		cost = fmt.Sprintf("accounted $%.9f", float64(*stats.CostNanoUSD)/metrics.Dollar)
 	}
-	fmt.Fprintf(output, "%d calls, %d turns, %s, cache %s, %d tools ok/%d failed, %s, %d ms\n",
-		stats.Calls, stats.Turns, tokens, cache, stats.ToolSuccess, stats.ToolFailure, cost, stats.ElapsedMS)
+	fmt.Fprintf(output, "%d prompts, %d calls, %d replies, %s, cache %s, %d tools ok/%d failed, %s, %d ms\n",
+		stats.Prompts, stats.Calls, stats.Turns, tokens, cache, stats.ToolSuccess, stats.ToolFailure, cost, stats.ElapsedMS)
 }

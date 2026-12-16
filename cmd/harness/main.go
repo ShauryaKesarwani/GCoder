@@ -73,10 +73,11 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 		fmt.Fprintln(progress, "shell:", shell.Name, "(foreground and background)")
 	}
 	conversation := agent.Run{
-		Model:    settings.Model,
-		Effort:   settings.Effort,
-		MaxTurns: settings.MaxTurns,
-		Client:   deepseek.New(settings.URL, settings.Key),
+		Model:        settings.Model,
+		Effort:       settings.Effort,
+		MaxTurns:     settings.MaxTurns,
+		ContextLimit: settings.ContextLimit,
+		Client:       deepseek.New(settings.URL, settings.Key),
 		Tools: tools.Registry{
 			Root: root, Shell: shell, Timeout: settings.CommandTimeout,
 			AllowedCommands: settings.AllowedCommands,

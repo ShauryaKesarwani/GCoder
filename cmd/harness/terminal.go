@@ -3,12 +3,12 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"gcoder/internal/agent"
-	"gcoder/internal/metrics"
 )
 
 // This is the outer loop: one line from the user, one answer from the agent.
@@ -21,7 +21,7 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 
 	fmt.Fprintln(output, "Type a prompt. Ctrl+C or Ctrl+D exits.")
 	scanner := bufio.NewScanner(input)
-	scanner.Buffer(make([]byte, 4096), metrics.Context)
+	scanner.Buffer(make([]byte, 4096), conversation.ContextLimit)
 	// Use the same scanner for both prompts so buffered input isn't lost.
 	conversation.Tools.Confirm = func(ctx context.Context, command string) (bool, error) {
 		fmt.Fprintf(output, "Run %q? [y/N] ", command)
@@ -29,7 +29,7 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 		answer = strings.ToLower(strings.TrimSpace(answer))
 		return answer == "y" || answer == "yes", err
 	}
-	for conversation.HasTurnsLeft() {
+	for {
 		fmt.Fprint(output, "\nYou> ")
 		prompt, err := readPrompt(ctx, scanner)
 		if err == io.EOF || err == context.Canceled {
@@ -43,6 +43,10 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 			continue
 		}
 		answer, err := conversation.Ask(ctx, prompt)
+		if errors.Is(err, agent.ErrTurnLimit) {
+			fmt.Fprintln(output, "Call limit reached for this prompt. Background jobs stopped. Send a follow-up to continue.")
+			continue
+		}
 		if err == io.EOF {
 			return nil
 		}
@@ -53,8 +57,7 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 			return err
 		}
 	}
-	fmt.Fprintln(output, "Session turn limit reached.")
-	return nil
+
 }
 
 // A terminal read can block until Enter. Let Ctrl+C return immediately so

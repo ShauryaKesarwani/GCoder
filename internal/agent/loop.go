@@ -8,12 +8,17 @@ import (
 	"gcoder/internal/provider/deepseek"
 )
 
+var ErrTurnLimit = errors.New("prompt turn limit reached")
+
 // Ask handles one user prompt. The terminal can call it again for a follow-up.
 func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
 	run.repeats = guard{}
+	run.promptCalls = 0
+	run.promptLimited = false
+	run.stats.Prompts++
 	run.appendMessage(deepseek.Message{Role: "user", Content: prompt})
 
-	for run.HasTurnsLeft() {
+	for run.promptCalls < run.MaxTurns {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
@@ -37,11 +42,10 @@ func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
 		}
 		run.warnAboutBudget()
 	}
-	return "", errors.New("turn limit reached")
-}
-
-func (run *Run) HasTurnsLeft() bool {
-	return run.stats.Turns < run.MaxTurns
+	run.stats.PromptLimits++
+	run.promptLimited = true
+	run.Tools.Jobs.StopAll()
+	return "", ErrTurnLimit
 }
 
 func (run *Run) appendMessage(message deepseek.Message) {

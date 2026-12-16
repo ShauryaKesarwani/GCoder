@@ -22,27 +22,35 @@ type Client interface {
 // named "run" gives its methods access to the same history and counters.
 type Run struct {
 	// Set by the CLI before the first question.
-	Model    string
-	Effort   string
-	MaxTurns int
-	Client   Client
-	Tools    tools.Registry
-	Log      *session.Log
-	Budget   *metrics.Ledger // nil when the provider's prices are unknown
-	Progress io.Writer
+	Model        string
+	Effort       string
+	MaxTurns     int
+	ContextLimit int
+	Client       Client
+	Tools        tools.Registry
+	Log          *session.Log
+	Budget       *metrics.Ledger // nil when the provider's prices are unknown
+	Progress     io.Writer
 
 	// Private state shared by all questions in this conversation.
-	request     deepseek.Request
-	started     time.Time
-	stats       summary
-	repeats     guard
-	lastWarning int64
+	request       deepseek.Request
+	started       time.Time
+	stats         summary
+	repeats       guard
+	lastWarning   int64
+	promptCalls   int
+	promptLimited bool
+	schemaBytes   int
+	usedTokens    int
 }
 
 // Start freezes the system instructions and tool list once for prompt caching.
 func (run *Run) Start() error {
 	if run.Model == "" {
 		run.Model = deepseek.Model
+	}
+	if run.ContextLimit == 0 {
+		run.ContextLimit = metrics.Context
 	}
 	request, err := deepseek.NewRequest(run.Model, run.Effort, 8192)
 	if err != nil {
@@ -55,7 +63,7 @@ func (run *Run) Start() error {
 	run.request = request
 	run.started = time.Now()
 	run.stats.Model = run.Model
-	run.stats.ContextLimit = metrics.Context
+	run.stats.ContextLimit = run.ContextLimit
 	if run.Budget != nil {
 		run.stats.CostNanoUSD = new(int64)
 	}

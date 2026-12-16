@@ -11,18 +11,43 @@ import (
 	"gcoder/internal/provider/deepseek"
 )
 
-// One turn = one model response. Only this method sends a request.
-func (run *Run) callModel(ctx context.Context) (deepseek.Message, error) {
-	var empty deepseek.Message
+// Fit a reply into the remaining conversation window without rewriting history.
+func (run *Run) requestBody() ([]byte, error) {
 	body, err := json.Marshal(run.request)
 	if err != nil {
-		return empty, err
+		return nil, err
 	}
-	// Estimate one token per encoded byte plus message framing. Billing uses
-	// a separate full-context reservation, not this local estimate.
-	run.stats.ContextEstimate = len(body) + 32*len(run.request.Messages) + 4096
-	if run.stats.ContextEstimate+run.request.MaxTokens > metrics.Context {
-		return empty, errors.New("estimated context limit reached")
+	// Tool descriptions are fixed English/JSON, not arbitrary file contents.
+	// Estimate two bytes per token there, one elsewhere. Keep actual prior
+	// usage as a floor. Billing still reserves the full provider context.
+	if run.schemaBytes == 0 {
+		schemas, err := json.Marshal(run.request.Tools)
+		if err != nil {
+			return nil, err
+		}
+		run.schemaBytes = len(schemas)
+	}
+	estimate := len(body) - run.schemaBytes/2 + 32*len(run.request.Messages)
+	run.stats.ContextEstimate = max(estimate, run.usedTokens) + min(4096, run.ContextLimit/16)
+	remaining := run.ContextLimit - run.stats.ContextEstimate
+	if remaining < 256 {
+		return nil, fmt.Errorf("estimated context limit reached (%d tokens); shorten the input or start a fresh session", run.ContextLimit)
+	}
+	// A short context can still fit another answer, but not a full 8K output.
+	// The message prefix stays unchanged; only the response ceiling shrinks.
+	if remaining < run.request.MaxTokens {
+		run.request.MaxTokens = remaining
+		return json.Marshal(run.request)
+	}
+	return body, nil
+}
+
+// Only this method sends a model request.
+func (run *Run) callModel(ctx context.Context) (deepseek.Message, error) {
+	var empty deepseek.Message
+	body, err := run.requestBody()
+	if err != nil {
+		return empty, err
 	}
 	if err := run.Log.Write("session.jsonl", map[string]any{"request": json.RawMessage(body)}); err != nil {
 		return empty, err
@@ -36,7 +61,8 @@ func (run *Run) callModel(ctx context.Context) (deepseek.Message, error) {
 		}
 	}
 	run.stats.Calls++
-	fmt.Fprintf(run.Progress, "model call %d/%d\n", run.stats.Calls, run.MaxTurns)
+	run.promptCalls++
+	fmt.Fprintf(run.Progress, "  [%d/%d] model · context ~%d/%d\n", run.promptCalls, run.MaxTurns, run.stats.ContextEstimate, run.ContextLimit)
 	start := time.Now()
 	response, raw, callErr := run.Client.Complete(ctx, body)
 	elapsed := time.Since(start)
@@ -50,6 +76,7 @@ func (run *Run) callModel(ctx context.Context) (deepseek.Message, error) {
 
 func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time.Duration, reserved int64, callErr error) error {
 	record := map[string]any{
+		"prompt_number": run.stats.Prompts, "call_in_prompt": run.promptCalls,
 		"model": run.Model, "thinking": run.Effort, "id": response.ID,
 		"latency_ms": elapsed.Milliseconds(), "cost_nano_usd": nil,
 	}
@@ -93,9 +120,10 @@ func (run *Run) recordUsage(response deepseek.Response, raw []byte, elapsed time
 	if thisCall.MissingTokens && run.Budget != nil {
 		return errors.New("missing or invalid usage; retained reservation")
 	}
-	if thisCall.Prompt+thisCall.Output > metrics.Context || thisCall.Output > int64(run.request.MaxTokens) {
+	if thisCall.Prompt+thisCall.Output > int64(run.ContextLimit) || thisCall.Output > int64(run.request.MaxTokens) {
 		return errors.New("provider token limits exceeded")
 	}
+	run.usedTokens = int(thisCall.Prompt + thisCall.Output)
 	return nil
 }
 
