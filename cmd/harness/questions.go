@@ -16,6 +16,15 @@ import (
 // Otherwise one scanner could buffer the other one's answer during a paste.
 type lineInput struct{ *bufio.Reader }
 
+func workspaceApproval(ctx context.Context, input io.Reader, output io.Writer) func(string) (bool, error) {
+	return func(path string) (bool, error) {
+		fmt.Fprintf(output, "Workspace %q does not exist. Create it? [y/N] ", path)
+		answer, err := readPrompt(ctx, bufio.NewScanner(input))
+		answer = strings.ToLower(strings.TrimSpace(answer))
+		return answer == "y" || answer == "yes", err
+	}
+}
+
 func (in lineInput) Read(p []byte) (int, error) {
 	n := 0
 	for n < len(p) {

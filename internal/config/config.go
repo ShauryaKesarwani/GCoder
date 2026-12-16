@@ -54,6 +54,12 @@ type Config struct {
 // Parse resolves the CLI before opening a workspace or making any requests.
 // Priority: explicit flag, process environment, selected env file, built-in default.
 func Parse(args []string, input io.Reader) (Config, error) {
+	return ParseWithSetup(args, input, nil)
+}
+
+// ParseWithSetup can request approval for a missing custom workspace before
+// the terminal UI starts. Piped and one-shot tasks never call the callback.
+func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (bool, error)) (Config, error) {
 	var settings Config
 	if len(args) == 0 || args[0] != "run" {
 		return settings, errors.New("usage: harness run [PATH | --workspace DIR] [--env-file FILE] [--prompt TEXT | --prompt-file FILE]")
@@ -220,8 +226,34 @@ func Parse(args []string, input io.Reader) (Config, error) {
 			return settings, err
 		}
 	}
+	if settings.Interactive && confirmCreate != nil && settings.Workspace != DefaultWorkspace {
+		if err := offerWorkspace(settings.Workspace, confirmCreate); err != nil {
+			return settings, err
+		}
+	}
 	err = settings.prepareDirectories()
 	return settings, err
+}
+
+func offerWorkspace(path string, confirm func(string) (bool, error)) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("workspace path must not be empty")
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if _, err = os.Lstat(absolute); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	ok, err := confirm(absolute)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("workspace creation declined")
+	}
+	return os.MkdirAll(absolute, 0700)
 }
 
 func defaultContext(model string) int {

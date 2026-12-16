@@ -36,7 +36,7 @@ func main() {
 
 // Both the terminal and one-shot CLI use the same workspace, client and loop.
 func run(ctx context.Context, args []string, input io.Reader, output, progress io.Writer) (err error) {
-	settings, err := config.Parse(args, input)
+	settings, err := config.ParseWithSetup(args, input, workspaceApproval(ctx, input, output))
 	if err != nil {
 		return err
 	}

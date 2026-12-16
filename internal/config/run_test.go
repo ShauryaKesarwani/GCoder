@@ -84,6 +84,22 @@ func TestInvalidRunOptions(t *testing.T) {
 	}
 }
 
+func TestOfferWorkspace(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing", "new project")
+	for _, grant := range []bool{false, true} {
+		err := offerWorkspace(path, func(p string) (bool, error) {
+			if p != path {
+				t.Fatal("wrong workspace")
+			}
+			return grant, nil
+		})
+		_, statErr := os.Stat(path)
+		if (err == nil) != grant || (statErr == nil) != grant {
+			t.Fatalf("grant %t: %v %v", grant, err, statErr)
+		}
+	}
+}
+
 func TestModelContext(t *testing.T) {
 	args := mockRun(t)
 	for model, want := range map[string]int{
