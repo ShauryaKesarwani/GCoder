@@ -40,3 +40,16 @@ func Check(command string, preapproved []string) Decision {
 	}
 	return Ask
 }
+
+// Rememberable deliberately accepts no paths, scripts, builds or shell syntax.
+// This is a small read-only allowlist, not proof of OS-level confinement.
+func Rememberable(command string) bool {
+	switch command {
+	case "ls -lh", "ls -lah", "ls -alh",
+		"go version", "rustc --version", "cargo --version",
+		"node --version", "python --version", "python3 --version",
+		"curl --version", "git --version":
+		return true
+	}
+	return false
+}

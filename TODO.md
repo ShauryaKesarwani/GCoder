@@ -66,7 +66,10 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] Local compaction with deterministic checkpoints, preserved tool groups, transcript and logged cache boundaries.
 - [x] Hybrid compaction and `/compact` in both terminals. Mock-test metered summary, local fallback, latest-call reserve and continuation.
 - [x] Pi-inspired adaptive summary allowance, larger digest, reserve-based trigger, focused `/compact` and long-summary retention.
-- [ ] Run [native Windows prompts](docs/windows-test.md) and record shell selection, controls, compaction and cleanup.
+- [~] [Native Windows prompts](docs/windows-test.md): Git Bash, resume and interactive questions confirmed. Recheck x64 Rust linking, controls, compaction and cleanup.
+- [x] Add Windows x64 MSVC and SDK discovery and preserve build environment; fixture-test VS 2022 Community layout and x86 mismatch.
+- [~] Native x64 prompt confirmed Microsoft compiler and linker, but not Rust on PATH. Test combined Cargo/MSVC child environment on Windows.
+- [x] Prompt history, chat-only `/revert [n]`, agent label color, context percentage and scrolling during decisions.
 - [x] Full-screen composer grows from 3 to 7 rows with borders. Single prompt, Shift+Enter, Ctrl+↑/↓ and idle Tab thinking changes.
 - [x] Cap long tool previews, retain session-private output references and recover evidence after compaction. Test ID paging, search, cleanup and mixed question batches.
 - [x] Offline fresh-machine fixture: missing folder confirmation, absent Git/Rust/Loco on PATH, approved simulated setup, verification and large-output recovery.

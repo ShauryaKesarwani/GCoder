@@ -124,7 +124,7 @@ func TestFocusedLongCheckpoint(t *testing.T) {
 		{Role: "assistant", Content: strings.Repeat("report ", 6000) + "last test failed"},
 		{Role: "user", Content: "continue"},
 	}
-	run.usedTokens = 900000
+	run.usedTokens = 849999
 	if _, err := run.requestBody(t.Context()); err != nil || run.stats.Compactions != 0 {
 		t.Fatal("compacted too early", err)
 	}
@@ -135,7 +135,7 @@ func TestFocusedLongCheckpoint(t *testing.T) {
 		t.Fatal("clipped summary or counted command as prompt")
 	}
 	run.request.Messages = append(run.request.Messages, deepseek.Message{Role: "assistant", Content: strings.Repeat("x", 40000)}, deepseek.Message{Role: "user", Content: "again"})
-	run.usedTokens = metrics.Context - 16384
+	run.usedTokens = 850000
 	run.promptCalls = run.MaxTurns - 1
 	if _, err := run.requestBody(t.Context()); err != nil || run.stats.Compactions != 2 || !strings.Contains(run.request.Messages[1].Content, summary) {
 		t.Fatal("reserve trigger or local fallback lost summary", err)

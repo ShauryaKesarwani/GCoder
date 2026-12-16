@@ -70,12 +70,27 @@ func readHandoff(dir string, limit int) (string, error) {
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(nil, 8<<20)
 	var lines []string
+	var positions []int
+	position := 0
 	size := 0
 	for scanner.Scan() {
-		var m deepseek.Message
+		var m struct {
+			deepseek.Message
+			Keep int `json:"keep"`
+		}
 		if err := json.Unmarshal(scanner.Bytes(), &m); err != nil {
 			return "", err
 		}
+		if m.Role == "revert" {
+			position = m.Keep
+			for len(positions) > 0 && positions[len(positions)-1] > position {
+				last := len(lines) - 1
+				size -= len(lines[last]) + 1
+				lines, positions = lines[:last], positions[:last]
+			}
+			continue
+		}
+		position++
 		var line string
 		switch m.Role {
 		case "user", "assistant":
@@ -89,10 +104,12 @@ func readHandoff(dir string, limit int) (string, error) {
 			continue
 		}
 		lines = append(lines, line)
+		positions = append(positions, position)
 		size += len(line) + 1
 		for size > limit && len(lines) > 0 {
 			size -= len(lines[0]) + 1
 			lines = lines[1:]
+			positions = positions[1:]
 		}
 	}
 	return strings.Join(lines, "\n"), scanner.Err()

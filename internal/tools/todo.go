@@ -159,6 +159,14 @@ func (change todoChange) validate(existing int, seen map[int]bool) error {
 	return nil
 }
 
+// Restore is called between prompts when the user reverts a conversation.
+func (t *Todos) Restore(s TodoSnapshot) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.items = slices.Clone(s.Items)
+	t.promptID, t.managed = s.PromptID, false
+}
+
 func (t *Todos) Snapshot() TodoSnapshot {
 	t.mu.Lock()
 	defer t.mu.Unlock()

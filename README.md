@@ -1,5 +1,11 @@
 # GCoder
 
+Shell approval offers **Allow once** or **Deny**. A conservative read-only
+allowlist also offers **Always allow this command (session)** (`a`).
+This remembers only the exact command, not a prefix, and does not persist
+between sessions. Builds, tests, scripts, path arguments and shell expressions
+are not eligible. The shell remains a guardrail, not a workspace sandbox.
+
 Go coding-agent CLI for OpenAI-compatible Chat Completions APIs.
 DeepSeek Flash via Respan is the benchmark default. See the
 [interviewer quick reference](docs/features.md) and [benchmark guide](docs/benchmark.md).
@@ -72,8 +78,16 @@ You> Change the greeting to Hello, world!
   terminal distinguishes it from Enter. Ctrl+J is the fallback. Paste with
   Ctrl+V or use Ctrl+G to read the clipboard directly if the terminal intercepts Ctrl+V.
   Ctrl+↑/↓ scrolls one chat line; PgUp/PgDn and the mouse wheel scroll too.
+  During approvals or questions, Ctrl+↑/↓ still scrolls chat. The wheel
+  scrolls long dialogs only when pointed at them. The footer shows estimated
+  context usage as a percentage separately from the cache hit rate.
   Tab cycles thinking settings while idle. The footer shows the selected mode;
   the next chat request uses it. Provider support varies.
+- In `--ui`, press ↑ on empty input to recall your previous prompt and ↑/↓
+  to browse. `/revert` rewinds one turn and puts its prompt in the editor.
+  `/revert 2` rewinds two. The last 20 turns of this session are available.
+  Conversation context and todos rewind; files, jobs, usage and charges do not.
+  The original transcript keeps a branch marker so `/resume` skips reverted turns.
 
 ### Open an existing project from anywhere
 
@@ -138,7 +152,11 @@ live task in an existing directory, quote paths that contain spaces:
 
 Check the startup `shell:` line. The agent prefers Git Bash even when you
 launch from PowerShell. If Git Bash is unavailable, it uses PowerShell 7 or
-Windows PowerShell. Windows amd64 has been cross-built; native tests are pending.
+Windows PowerShell. On Windows amd64, GCoder looks for MSVC x64 and the
+Windows SDK in developer environment paths and standard Visual Studio folders.
+It prioritizes the detected Microsoft linker over Git Bash's GNU `link`
+for child builds. If linking fails, launch from **x64 Native Tools Command
+Prompt for VS 2022** and retry a minimal build before installing anything.
 See the [Windows test prompts and expected results](docs/windows-test.md).
 
 ### One task, then exit
@@ -465,7 +483,7 @@ The SDK adapter is scoped to one assistant tool batch.
   framing slack and prior reported usage. It is not a tokenizer. GCoder shrinks
   the response allowance and stops before calling when fewer than 256 estimated
   tokens remain. It attempts a [hybrid checkpoint](docs/benchmark.md#compaction)
-  when the remaining window reaches 16,384 tokens or 15% of capacity, whichever is smaller.
+  at 85% of the context window (estimated or last reported usage).
   The private transcript stays append-only.
 - Use relative paths with `/`. Native tools use `os.Root`, reject symlinks,
   `.git` and real `.env` paths, and handle text up to 1 MiB. Reads default to

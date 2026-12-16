@@ -24,10 +24,17 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 	scanner.Buffer(make([]byte, min(4096, conversation.ContextLimit)), conversation.ContextLimit)
 	// Use the same scanner for both prompts so buffered input isn't lost.
 	conversation.Tools.Confirm = func(ctx context.Context, command string) (bool, error) {
-		fmt.Fprintf(output, "Run %q? [y/N] ", command)
+		choices := "[y allow once / N deny]"
+		if len(shellChoices(command)) == 3 {
+			choices = "[y allow once / N deny / a always allow this command (session)]"
+		}
+		fmt.Fprintf(output, "Run %q? %s ", command, choices)
 		answer, err := readPrompt(ctx, scanner)
 		answer = strings.ToLower(strings.TrimSpace(answer))
-		return answer == "y" || answer == "yes", err
+		if err != nil {
+			return false, err
+		}
+		return shellAnswer(conversation, command, answer), nil
 	}
 	turn := 1
 	showTurn := true

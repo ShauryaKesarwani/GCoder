@@ -3,11 +3,20 @@ package process
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // Don't pick an arbitrary bash.exe from PATH: it may be the WSL launcher.
 // A Git for Windows installation includes both Bash and its MSYS runtime.
 func Detect() Shell {
+	shell := detectShell()
+	if runtime.GOARCH == "amd64" {
+		shell.Toolchain, shell.buildEnv = windowsBuildTools()
+	}
+	return shell
+}
+
+func detectShell() Shell {
 	var roots []string
 	if git := executable("git.exe"); git != "" {
 		dir := filepath.Dir(filepath.Dir(git))

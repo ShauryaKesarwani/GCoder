@@ -34,10 +34,17 @@ func tuiChoose(ctx context.Context, send func(tea.Msg), q tools.Question, shell 
 	}
 }
 
+func (d *tuiDialog) scrollable() bool {
+	return d != nil && d.view.TotalLineCount() > d.view.Height
+}
+
 func (d *tuiDialog) layout(width, height int) int {
 	hint := "Question · ↑/↓ select · Enter or number to answer"
 	if d.shell {
 		hint = "Shell approval · y allow once · n/Esc deny"
+		if len(d.q.Options) == 3 {
+			hint += " · a always allow (session)"
+		}
 	}
 	rows := []string{tuiAccent.Render(ansi.Hardwrap(hint, width, true)), ansi.Hardwrap(tuiText(d.q.Prompt), width, true)}
 	for i, option := range d.q.Options {
@@ -79,6 +86,11 @@ func (m *tuiModel) choose(key tea.KeyMsg) {
 		d.layout(d.view.Width, d.view.Height)
 		d.view.SetYOffset(d.selectionRow - d.view.Height/2)
 		return
+	case "a", "A":
+		if !d.shell || n != 3 {
+			return
+		}
+		d.selected = 2
 	case "y", "Y", "n", "N", "esc":
 		if !d.shell {
 			return
@@ -93,7 +105,7 @@ func (m *tuiModel) choose(key tea.KeyMsg) {
 			return
 		}
 	default:
-		if d.shell || len(key.Runes) != 1 || key.Runes[0] < '1' || key.Runes[0] > '0'+rune(n) {
+		if len(key.Runes) != 1 || key.Runes[0] < '1' || key.Runes[0] > '0'+rune(n) {
 			return
 		}
 		d.selected = int(key.Runes[0] - '1')

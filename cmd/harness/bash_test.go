@@ -73,7 +73,7 @@ func TestShellInConversation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(output.String(), "[y/N]") != (mode == "approve" || mode == "decline") {
+			if strings.Contains(output.String(), "[y allow once / N deny]") != (mode == "approve" || mode == "decline") {
 				t.Fatal(output.String())
 			}
 			_, err = os.Stat(filepath.Join(workspace, "created.txt"))

@@ -27,14 +27,16 @@ Command approvals stay separate.
 **Local commands** (no model calls): `/help` controls · `/todos` progress ·
 `/skills` catalog · `/session` workspace and logs · `/resume` recover context · `/exit` quit.
 **`/compact [focus]`** requests a shorter context and may use one model call.
+In `--ui`, ↑ recalls prompts. `/revert [n]` rewinds chat and todos and
+restores an editable prompt (default one turn). Files and charges remain.
 
 **Controls:** In `--ui`, Ctrl+C stops the current turn, `/exit` quits,
 Ctrl+V or Ctrl+G pastes, and Shift+Enter or Ctrl+J inserts a line. The input grows from one to
-five text rows. Tab cycles thinking modes when idle. Ctrl+↑/↓ scrolls a line,
+five text rows. Tab cycles thinking modes when idle. Ctrl+↑/↓ scrolls chat even during decisions,
 PgUp/PgDn or the mouse wheel scrolls, and arrows +
 Enter or a number select a choice. Y approves a command once; N declines.
 The UI renders Markdown, muted tool activity, a colored input area and a footer
-with model, modes, elapsed time, requests, tokens, context and cache rate.
+with model, modes, elapsed time, requests, tokens, context percentage and cache rate.
 
 ## What runs behind the terminal
 

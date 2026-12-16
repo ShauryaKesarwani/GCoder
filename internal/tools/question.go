@@ -35,7 +35,7 @@ func (tools Registry) question(ctx context.Context, arguments string) (string, e
 	for _, option := range q.Options {
 		key := strings.ToLower(strings.TrimSpace(option))
 		if !valid(option, 180) || seen[key] {
-			return "", errors.New("provide distinct, nonempty single-line choices")
+			return "", errors.New("use distinct single-line options of 1–180 characters without secrets; omit 'Decide for me' (added automatically)")
 		}
 		seen[key] = true
 	}

@@ -54,6 +54,7 @@ type Run struct {
 	OnUsage            func(UsageEvent)
 	Endpoint           string
 	RequireNativeCache bool
+	EnableRevert       bool
 
 	// Private state shared by all questions in this conversation.
 	request       deepseek.Request
@@ -67,6 +68,9 @@ type Run struct {
 	usedTokens    int
 	recentActions []string
 	lastSummary   string
+	hasCheckpoint bool
+	historyLen    int
+	turns         []turnBoundary
 }
 
 // Start freezes the system instructions and tool list once for prompt caching.
@@ -95,6 +99,9 @@ func (run *Run) Start() error {
 	}
 	request.Tools = run.Tools.Schemas()
 	system := systemPrompt(run.Tools.Root.Name(), run.Tools.Shell.Name)
+	if run.Tools.Shell.Toolchain != "" {
+		system.Content += "\nWindows build environment: " + run.Log.Clean(run.Tools.Shell.Toolchain)
+	}
 	if run.Tools.Ask != nil {
 		system.Content += `
 Interactive decisions: whenever you need the user to choose, call the question tool instead of ending with a prose question or numbered menu. This includes prerequisite setup (e.g. verify first, prepare installation, or defer), implementation alternatives and explicit requests for options. Give a recommendation and wait for the result before dependent actions. If delegated, choose a reversible default. A decision is not shell permission: installation commands still require separate approval. Never treat an inspection-only request as permission to install.`

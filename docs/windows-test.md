@@ -42,6 +42,19 @@ Restart with the same project:
 
    > Inspect this Windows workspace and identify the shell. Check Git, Rust, Cargo, Loco and SQLite availability. Do not install anything. Explain what is missing and ask me before any setup.
 
+   If `cl` reports x86 but Rust targets x86_64, open **x64 Native Tools
+   Command Prompt for VS 2022**. Run `where cl`, `where link`, and `rustc -vV`.
+   Check for `Hostx64\x64\link.exe` ahead of Git's `usr\bin\link.exe`.
+   If `rustc` is missing only in that prompt, GCoder also checks
+   `%CARGO_HOME%\bin` (default `%USERPROFILE%\.cargo\bin`) for Rust and
+   Cargo and appends it to the child PATH when both executables are present.
+   Launch GCoder there. Ask it to compile and run a tiny Rust program
+   in the workspace without installing anything. Verify the build before
+   recommending toolchain changes.
+
+   Check ↑ recalls a prompt, `/revert` restores it for editing, and Ctrl+↑/↓
+   scrolls the conversation behind **both** approvals and choice dialogs.
+
 2. If Go is installed, try a small project without Rust dependencies:
 
    > Use only the Go standard library to build a small notes HTTP server on 127.0.0.1:5173. Ask me with the question tool to choose memory or file persistence before implementing. Track work with todos. Add create/list tests, run them and fix failures. Start the server in the background, verify it responds, and leave it running.

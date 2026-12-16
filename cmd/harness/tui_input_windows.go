@@ -100,7 +100,7 @@ func readConsole(ctx context.Context, h windows.Handle, send func(tea.Msg)) erro
 					if e.WheelDirection < 0 {
 						button = tea.MouseButtonWheelDown
 					}
-					send(tea.MouseMsg{Button: button, Action: tea.MouseActionPress})
+					send(tea.MouseMsg{Button: button, Action: tea.MouseActionPress, X: int(e.MousePositon.X), Y: int(e.MousePositon.Y)})
 				}
 			}
 		}

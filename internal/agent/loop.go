@@ -14,6 +14,9 @@ var ErrTurnLimit = errors.New("prompt turn limit reached")
 // Ask resets only the current prompt's allowance. History, context, spend and
 // summary counters belong to the whole conversation.
 func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
+	if run.EnableRevert {
+		run.rememberTurn(prompt)
+	}
 	run.repeats = guard{}
 	run.promptCalls = 0
 	run.promptLimited = false
@@ -103,5 +106,6 @@ func (run *Run) appendMessage(message deepseek.Message) error {
 		return err
 	}
 	run.request.Messages = append(run.request.Messages, message)
+	run.historyLen++
 	return nil
 }

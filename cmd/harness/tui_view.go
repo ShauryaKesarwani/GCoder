@@ -14,6 +14,7 @@ import (
 
 var (
 	tuiAccent = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("81"))
+	tuiAgent  = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("214"))
 	tuiMuted  = lipgloss.NewStyle().Foreground(lipgloss.Color("245"))
 	tuiPanel  = lipgloss.AdaptiveColor{Light: "189", Dark: "235"}
 	tuiFrame  = lipgloss.NewStyle().Background(tuiPanel).Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("69")).Padding(0, 1)
@@ -72,6 +73,19 @@ func (h *tuiHistory) add(role, text string) {
 	}
 }
 
+func (h *tuiHistory) revert(n int) {
+	for len(h.blocks) > 0 && n > 0 {
+		i := len(h.blocks) - 1
+		if h.blocks[i].role == "You" {
+			n--
+		}
+		h.bytes -= len(h.blocks[i].text)
+		h.blocks[i] = tuiBlock{}
+		h.blocks = h.blocks[:i]
+	}
+	h.dirty = true
+}
+
 // Only format new blocks on a spinner tick, except when the width changes.
 func (m *tuiModel) refresh() {
 	h := &m.history
@@ -100,7 +114,14 @@ func (m *tuiModel) refresh() {
 			if b.role == "" {
 				b.rendered = tuiMuted.Render(body)
 			} else {
-				b.rendered = tuiAccent.Render(b.role) + "\n" + body + "\n"
+				label, style := b.role, tuiAccent
+				if label == "Agent" {
+					label = "GCoder Agent"
+				}
+				if label == "GCoder Agent" || label == "GCoder" {
+					style = tuiAgent
+				}
+				b.rendered = style.Render(label) + "\n" + body + "\n"
 			}
 		}
 		transcript.WriteString(b.rendered)
@@ -168,9 +189,22 @@ func (m *tuiModel) footer() string {
 	}
 	line := fmt.Sprintf("%s · %s · %s · %s · %s", tuiText(m.run.Model), m.run.Effort, m.run.Decisions,
 		time.Since(m.started).Truncate(time.Second), status)
+	if m.dialog != nil {
+		line = "Ctrl+↑/↓ scroll chat · " + line
+	} else if !m.busy {
+		hint := "↑ history · /revert [n] edit last turn"
+		if strings.HasPrefix(m.input.Value(), "/rev") {
+			line = "/revert [n] · rewind chat only (default 1) and edit the prompt"
+		} else if lipgloss.Width(line)+lipgloss.Width(hint)+3 <= m.width {
+			line += " · " + hint
+		} else {
+			line += " · /revert"
+		}
+	}
 	stats := fmt.Sprintf("cache %s · %d in · %d out · %d calls", cache, u.Prompt, u.Output, u.Calls)
 	if u.ContextLimit > 0 {
-		stats += fmt.Sprintf(" · context ~%d/%d", u.ContextEstimate, u.ContextLimit)
+		stats = fmt.Sprintf("context %.1f%% · %s", 100*float64(u.ContextEstimate)/float64(u.ContextLimit), stats)
+		stats += fmt.Sprintf(" · ~%d/%d", u.ContextEstimate, u.ContextLimit)
 	}
 	if m.dialog != nil && m.dialog.view.TotalLineCount() > m.dialog.view.Height {
 		stats = fmt.Sprintf("PgUp/PgDn · %.0f%% · %s", m.dialog.view.ScrollPercent()*100, stats)

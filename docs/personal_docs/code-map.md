@@ -74,6 +74,11 @@ file contains tests, not code executed by the normal CLI.
 - `internal/agent/execute_tools.go`: executes each tool batch sequentially and
   appends a result for every call, including failures.
 - `internal/agent/summary.go`: `Finish` prints and saves cumulative statistics.
+- `internal/agent/revert.go`: saves a slice pointing to each pre-prompt history
+  prefix plus a todo snapshot. Reverting changes the active branch, not the
+  append-only log. `resume.go` follows branch markers when loading excerpts.
+- `internal/process/msvc.go`: locates Visual Studio's x64 compiler, linker
+  and SDK libraries for Windows child processes without changing system settings.
 - `internal/agent/compact.go`: makes a smaller active request when the context
   fills. Think of it as a new Python list referencing the retained messages;
   `history.jsonl` keeps the original sequence. [Cache impact](../benchmark.md#compaction).

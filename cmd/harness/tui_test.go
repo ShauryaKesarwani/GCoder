@@ -143,6 +143,56 @@ func TestTUIDecisions(t *testing.T) {
 	}
 }
 
+func TestScrollBehindPrompt(t *testing.T) {
+	for _, shell := range []bool{true, false} {
+		m := newTUI(&agent.Run{})
+		m.history.add("", strings.Repeat("previous line\n", 100))
+		m.refresh()
+		m.busy = true
+		d := &tuiDialog{shell: shell, q: tools.Question{Prompt: "Choose", Options: []string{"No", "Yes"}}}
+		m.Update(d)
+		start := m.view.YOffset
+		m.Update(tea.KeyMsg{Type: tea.KeyCtrlUp})
+		if m.view.YOffset != start-1 {
+			t.Fatal("chat did not scroll behind dialog")
+		}
+		m.Update(tea.MouseMsg{Button: tea.MouseButtonWheelUp, Action: tea.MouseActionPress})
+		if m.view.YOffset >= start-1 || d.selected != 0 || m.dialog != d {
+			t.Fatal("wheel changed decision or failed to scroll")
+		}
+		m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		if d.selected != 1 {
+			t.Fatal("arrow selection lost")
+		}
+	}
+}
+
+func TestPromptRecallAndFooter(t *testing.T) {
+	m := newTUI(&agent.Run{Log: &session.Log{}})
+	m.ask = func(string) {}
+	for _, prompt := range []string{"earlier", "last\nprompt"} {
+		m.input.SetValue(prompt)
+		m.submit()
+		m.Update(tuiReply{answer: "answer"})
+	}
+	m.Update(agent.UsageEvent{ContextEstimate: 94430, ContextLimit: 1000000})
+	screen := ansi.Strip(m.View())
+	for _, want := range []string{"GCoder Agent", "context 9.4%", "/revert"} {
+		if !strings.Contains(screen, want) {
+			t.Fatalf("missing %s: %s", want, screen)
+		}
+	}
+	for _, tc := range []struct {
+		key  tea.KeyType
+		want string
+	}{{tea.KeyUp, "last\nprompt"}, {tea.KeyUp, "earlier"}, {tea.KeyDown, "last\nprompt"}, {tea.KeyDown, ""}} {
+		m.Update(tea.KeyMsg{Type: tc.key})
+		if m.input.Value() != tc.want || m.busy {
+			t.Fatalf("recall: %q", m.input.Value())
+		}
+	}
+}
+
 func TestTUILongDialog(t *testing.T) {
 	m := newTUI(&agent.Run{})
 	m.resize(40, 12)

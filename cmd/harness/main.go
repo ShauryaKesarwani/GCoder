@@ -62,6 +62,9 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 	}
 	fmt.Fprintln(progress, "model:", settings.Model, "session:", log.Dir)
 	shell := process.Detect()
+	if shell.Toolchain != "" {
+		fmt.Fprintln(progress, log.Clean(shell.Toolchain))
+	}
 	if advice := process.GitAdvice(); advice != "" {
 		fmt.Fprintln(progress, advice)
 	}

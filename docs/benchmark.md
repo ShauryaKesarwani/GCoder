@@ -59,9 +59,9 @@ balance separately. These probes are not the cold coding benchmark.
 ## Compaction
 
 Following [Pi's compaction approach](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/compaction.md),
-GCoder reserves 16,384 tokens, capped at 15% of the window for small models.
+GCoder triggers automatic compaction at 85% of the context window.
 The trigger is the larger of estimated and last reported usage reaching
-`context_limit - reserve` (983,616 on Flash's 1M window). The byte-based
+`context_limit * 85 / 100` (850,000 on Flash's 1M window). The byte-based
 estimate is conservative, so reported usage may be lower. GCoder builds a local
 checkpoint immediately after the frozen system message. It retains user
 instructions and question answers. It walks backwards through the active

@@ -47,9 +47,8 @@ func (run *Run) requestBody(ctx context.Context) ([]byte, error) {
 		run.schemaBytes = len(schemas)
 	}
 	estimate := len(body) - run.schemaBytes/2 + 32*len(run.request.Messages)
-	// Reserve Pi's 16K on large models, scaling down for small windows.
-	reserve := min(16384, run.ContextLimit*15/100)
-	if max(estimate, run.usedTokens) >= run.ContextLimit-reserve {
+	// Automatic compaction starts at 85% on every context size.
+	if max(estimate, run.usedTokens) >= run.ContextLimit*85/100 {
 		if changed, err := run.compact(ctx, len(body), false, ""); err != nil {
 			return nil, err
 		} else if changed {

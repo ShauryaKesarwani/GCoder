@@ -18,6 +18,8 @@ type Shell struct {
 	Name         string
 	Path         string
 	CaptureBytes int
+	Toolchain    string
+	buildEnv     []string
 }
 
 // LookPath rejects programs found via a relative PATH entry. In particular,
@@ -76,6 +78,9 @@ func (shell Shell) launch(ctx context.Context, dir, command string, output *capt
 	cmd := exec.CommandContext(ctx, shell.Path, args...)
 	cmd.Dir = dir
 	cmd.Env = commandEnv()
+	// os/exec keeps the last value of a duplicate variable, so a detected
+	// toolchain can put the Microsoft linker ahead of Git's coreutils link.
+	cmd.Env = append(cmd.Env, shell.buildEnv...)
 	// Using one writer makes os/exec serialize writes from stdout and stderr.
 	cmd.Stdout = output
 	cmd.Stderr = output

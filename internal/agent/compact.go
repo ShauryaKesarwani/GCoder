@@ -33,7 +33,7 @@ func (run *Run) compact(ctx context.Context, before int, manual bool, focus stri
 	}
 	messages := run.request.Messages
 	start := 1
-	if run.stats.Compactions > 0 {
+	if run.hasCheckpoint {
 		start++ // replace our previous checkpoint, not the system message
 	}
 	// Keep a bounded suffix of the active prompt. A new prompt means the
@@ -149,6 +149,7 @@ func (run *Run) compact(ctx context.Context, before int, manual bool, focus stri
 	run.request = next
 	run.recentActions = notes
 	run.stats.Compactions++
+	run.hasCheckpoint = true
 	run.usedTokens = 0 // prior usage describes a different request prefix
 	run.stats.ContextEstimate = run.contextEstimate(len(body), len(kept), 0)
 	run.emitUsage()

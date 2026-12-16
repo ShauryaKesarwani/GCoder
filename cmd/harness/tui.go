@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -48,18 +49,23 @@ func richChat(ctx context.Context, conversation *agent.Run, input io.Reader, out
 	conversation.Tools.Live = func(text string) { p.Send(tuiLive(text)) }
 	conversation.OnUsage = func(u agent.UsageEvent) { p.Send(u) }
 	conversation.Tools.Confirm = func(ctx context.Context, command string) (bool, error) {
-		q := tools.Question{Prompt: fmt.Sprintf("Run %q?", command), Options: []string{"Deny", "Allow once"}}
+		q := tools.Question{Prompt: fmt.Sprintf("Run %q?", command), Options: shellChoices(command)}
 		answer, err := tuiChoose(ctx, p.Send, q, true)
-		return answer == q.Options[1], err
+		if err != nil {
+			return false, err
+		}
+		return shellAnswer(conversation, command, answer), nil
 	}
 	conversation.Tools.Ask = func(ctx context.Context, q tools.Question) (string, error) {
 		return tuiChoose(ctx, p.Send, q, false)
 	}
 	// Start includes the question tool in the frozen schema only in ask mode.
+	conversation.EnableRevert = true
 	if err := conversation.Start(); err != nil {
 		return err
 	}
 	m.input.CharLimit = conversation.ContextLimit
+	m.usage.ContextLimit = conversation.ContextLimit
 	work, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -107,6 +113,8 @@ type tuiModel struct {
 	spin          spinner.Model
 	view          viewport.Model
 	history       tuiHistory
+	prompts       []string
+	recall        int
 	dialog        *tuiDialog
 	width, height int
 }
@@ -123,6 +131,9 @@ func newTUI(run *agent.Run) *tuiModel {
 	m := &tuiModel{run: run, started: time.Now(), input: input, view: viewport.New(0, 0),
 		spin: spinner.New(spinner.WithSpinner(spinner.Dot), spinner.WithStyle(tuiAccent))}
 	m.history.add("GCoder", fmt.Sprintf("%d calls per prompt · /help · Ctrl+C stops a turn · /exit quits", run.MaxTurns))
+	if run.Tools.Shell.Toolchain != "" {
+		m.history.add("GCoder", run.Log.Clean(run.Tools.Shell.Toolchain))
+	}
 	if run.Tools.Web != nil && run.Tools.Web.Name == "keyless" {
 		m.history.add("Web", search.KeylessNotice)
 	}
@@ -206,16 +217,26 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case v.Type == tea.KeyCtrlC:
 			m.history.add("GCoder", "No active turn. Use /exit or Ctrl+D on an empty prompt to quit.")
 			m.refresh()
-		case m.dialog != nil:
-			m.choose(v)
 		case v.Type == tea.KeyCtrlUp:
 			m.view.ScrollUp(1)
 		case v.Type == tea.KeyCtrlDown:
 			m.view.ScrollDown(1)
-		case v.Type == tea.KeyPgUp || v.Type == tea.KeyPgDown:
+		case (v.Type == tea.KeyPgUp || v.Type == tea.KeyPgDown) && !m.dialog.scrollable():
 			m.view, cmd = m.view.Update(v)
+		case m.dialog != nil:
+			m.choose(v)
 		case m.busy:
 			// Do not queue input or let a pasted prompt approve a command.
+		case v.Type == tea.KeyUp && m.recall < len(m.prompts) && (m.input.Value() == "" || m.recalling()):
+			m.recall++
+			m.setDraft(m.prompts[len(m.prompts)-m.recall])
+		case v.Type == tea.KeyDown && m.recalling():
+			m.recall--
+			if m.recall == 0 {
+				m.setDraft("")
+			} else {
+				m.setDraft(m.prompts[len(m.prompts)-m.recall])
+			}
 		case v.Type == tea.KeyCtrlV || v.Type == tea.KeyCtrlG:
 			text, err := clipboard.ReadAll()
 			if err != nil {
@@ -236,7 +257,7 @@ func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = m.editInput(v)
 		}
 	case tea.MouseMsg:
-		if m.dialog != nil {
+		if m.dialog.scrollable() && v.Y >= m.view.Height && v.Y < m.height-2 {
 			m.dialog.view, cmd = m.dialog.view.Update(v)
 		} else {
 			m.view, cmd = m.view.Update(v)
@@ -253,18 +274,49 @@ func normalizePaste(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
+func (m *tuiModel) recalling() bool {
+	return m.recall > 0 && m.input.Value() == m.prompts[len(m.prompts)-m.recall]
+}
+
+func (m *tuiModel) setDraft(text string) {
+	m.input.Reset()
+	m.editInput(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
+	m.resize(m.width, m.height)
+}
+
+func (m *tuiModel) revert(command string) string {
+	n := 1
+	fields := strings.Fields(command)
+	if len(fields) == 2 {
+		n, _ = strconv.Atoi(fields[1])
+	}
+	if len(fields) > 2 || n < 1 {
+		return "Usage: /revert [positive turn count]"
+	}
+	prompt, estimate, err := m.run.Revert(n)
+	if err != nil {
+		return err.Error()
+	}
+	m.usage.ContextEstimate = estimate
+	m.history.revert(n)
+	m.setDraft(prompt)
+	return fmt.Sprintf("Reverted %d chat turn(s). Edit the prompt below. Files and running jobs were not changed.", n)
+}
+
 func (m *tuiModel) submit() tea.Cmd {
 	prompt := m.input.Value()
+	m.recall = 0
 	m.input.Reset()
 	m.resize(m.width, m.height)
 	var text string
-	switch strings.TrimSpace(prompt) {
+	command := strings.TrimSpace(prompt)
+	switch command {
 	case "":
 		return nil
 	case "/exit":
 		return tea.Quit
 	case "/help":
-		text = "/todos · /skills · /session · /resume · /compact [focus] (may use one model call) · /exit\nEnter sends · Shift+Enter or Ctrl+J inserts a line · Ctrl+V or Ctrl+G pastes · Tab changes thinking · Ctrl+↑/↓, PgUp/PgDn or mouse wheel scrolls · Ctrl+C stops a turn · Ctrl+D exits an empty prompt"
+		text = "/todos · /skills · /session · /resume · /compact [focus] (may use one model call) · /exit\n↑/↓ on empty input recalls prompts · /revert [n] restores the prompt and rewinds chat only (default 1, up to 20)\nEnter sends · Shift+Enter or Ctrl+J inserts a line · Ctrl+V or Ctrl+G pastes · Tab changes thinking · Ctrl+↑/↓ scrolls chat even during a choice · Ctrl+C stops a turn · Ctrl+D exits an empty prompt"
 	case "/todos":
 		text = m.run.Tools.Todos.Display()
 	case "/resume":
@@ -277,8 +329,16 @@ func (m *tuiModel) submit() tea.Cmd {
 	case "/session":
 		text = fmt.Sprintf("Workspace: %s\nSession: %s", m.run.Tools.Root.Name(), m.run.Log.Dir)
 	default:
+		if strings.Fields(command)[0] == "/revert" {
+			text = m.revert(command)
+			break
+		}
 		_, m.compacting = compactCommand(prompt)
 		if !m.compacting {
+			if len(m.prompts) == 20 {
+				m.prompts = m.prompts[1:]
+			}
+			m.prompts = append(m.prompts, prompt)
 			m.history.add("You", m.run.Log.Clean(prompt))
 		}
 		m.input.Blur()
