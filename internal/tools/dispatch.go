@@ -26,6 +26,8 @@ type Registry struct {
 	Timeout         time.Duration
 	AllowedCommands []string
 	StrictShell     bool
+	InspectOnly     bool
+	Approvals       *ApprovalStats
 	Confirm         func(context.Context, string) (bool, error)
 	Ask             func(context.Context, Question) (string, error)
 	Clean           func(string) string
@@ -34,6 +36,9 @@ type Registry struct {
 
 // Run dispatches one model request. Only explicitly listed tools can execute.
 func (tools Registry) Run(ctx context.Context, function deepseek.Function) (string, error) {
+	if tools.InspectOnly && (function.Name == "write" || function.Name == "edit") {
+		return "", errors.New("read-only request: answer from existing evidence; do not modify files")
+	}
 	switch function.Name {
 	case "read_output":
 		return tools.Outputs.read(function.Arguments)
@@ -126,7 +131,7 @@ func (tools Registry) write(arguments string) (string, error) {
 	if err := decodeArguments(arguments, &args); err != nil {
 		return "", err
 	}
-	if args.Content == nil {
+	if args.Path == "" || args.Content == nil {
 		return "", errors.New("write requires path and content")
 	}
 	if err := save(tools.Root, args.Path, *args.Content); err != nil {
@@ -143,8 +148,8 @@ func (tools Registry) edit(arguments string) (string, error) {
 	if err := decodeArguments(arguments, &args); err != nil {
 		return "", err
 	}
-	if args.OldText == "" || args.NewText == nil {
-		return "", errors.New("edit requires path, nonempty oldText and newText")
+	if args.Path == "" || args.OldText == "" || args.NewText == nil {
+		return "", errors.New(`edit requires path, nonempty oldText and newText in each call; example: {"path":"src/main.rs","oldText":"before","newText":"after"}`)
 	}
 	text, err := load(tools.Root, args.Path)
 	if err != nil {

@@ -24,7 +24,10 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [x] Simplify the interviewer README with UI-first project commands and Linux/macOS/Windows build/install instructions. Automatically select launch `.env`, then `~/.gcoder/.env` (legacy `harness.env` fallback); test precedence and prevent target-workspace config loading.
 - [x] Read root `AGENTS.md` once at startup with rooted, bounded access and a stable session prefix.
 - [x] Select projects via `run PATH`, `--workspace` or `WORKSPACE`, and trusted settings via `--env-file` or `GCODER_ENV_FILE`; tested from outside the project.
-- [x] Default to 60 model calls per prompt, reset on follow-up, preserve cumulative spending, context, history and counters. Verify small windows and call-limit recovery.
+- [x] Default to 60 calls per chat prompt and 150 for one-shot and benchmark tasks. Preserve cumulative spending, context, history and counters.
+- [x] Windows log follow-up: pipeline failures, inspection guard across compaction, job list and HTTP wait, expanded project authorizations and shell decision counters.
+- [x] Preserve source declarations during redaction, improve argument errors, count reasoning and provider cost, cache web fetches and expose adjustable quotas.
+- [ ] Retest these changes in a live one-shot run and native Windows session.
 - [x] Number chat turns; add `/help`, `/session`, `/skills`, `/todos`, `/exit`. Verify private transcript, usage, todo snapshots and summaries on Linux.
 - [x] Add [progression log](docs/progression.md), photo guide, feature highlights and expanded usage examples.
 - [x] Default to a rooted `./work` directory and keep `--workspace` available.

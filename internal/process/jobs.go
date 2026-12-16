@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -20,11 +21,12 @@ type Jobs struct {
 }
 
 type job struct {
-	id     string
-	cancel context.CancelFunc
-	output *capture
-	done   chan struct{}
-	result string // read only after done closes
+	id      string
+	command string
+	cancel  context.CancelFunc
+	output  *capture
+	done    chan struct{}
+	result  string // read only after done closes
 }
 
 func (jobs *Jobs) Start(ctx context.Context, shell Shell, dir, command string, timeout time.Duration, clean func(string) string) (string, error) {
@@ -47,10 +49,11 @@ func (jobs *Jobs) Start(ctx context.Context, shell Shell, dir, command string, t
 
 	jobs.nextID++
 	server := &job{
-		id:     fmt.Sprintf("job-%d", jobs.nextID),
-		cancel: cancel,
-		output: output,
-		done:   make(chan struct{}),
+		id:      fmt.Sprintf("job-%d", jobs.nextID),
+		command: command,
+		cancel:  cancel,
+		output:  output,
+		done:    make(chan struct{}),
 	}
 	jobs.tracked = append(jobs.tracked, server)
 
@@ -73,6 +76,30 @@ func (jobs *Jobs) Start(ctx context.Context, shell Shell, dir, command string, t
 		close(server.done)
 	}()
 	return server.id, nil
+}
+
+// List reads the live registry, independent of conversation compaction.
+func (jobs *Jobs) List() string {
+	var lines []string
+	for _, j := range jobs.tracked {
+		state := "running"
+		if !j.running() {
+			state = j.result
+		}
+		lines = append(lines, fmt.Sprintf("%s: %s | %.160s", j.id, state, j.command))
+	}
+	if len(lines) == 0 {
+		return "No session jobs."
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (jobs *Jobs) Done(id string) (<-chan struct{}, error) {
+	j, err := jobs.find(id)
+	if err != nil {
+		return nil, err
+	}
+	return j.done, nil
 }
 
 func (server *job) running() bool {

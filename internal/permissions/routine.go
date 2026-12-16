@@ -125,9 +125,13 @@ func routineCall(argv []string) bool {
 	case "curl", "curl.exe":
 		return localCurl(args)
 	case "rustc":
-		return slices.Equal(args, []string{"-vV"})
+		return slices.Equal(args, []string{"-vV"}) || slices.Equal(args, []string{"--version", "--verbose"})
+	case "git":
+		return slices.Equal(args, []string{"rev-parse", "--show-toplevel"}) || slices.Equal(args, []string{"rev-parse", "--is-inside-work-tree"})
+	case "rustup":
+		return slices.Equal(args, []string{"show", "active-toolchain"}) || slices.Equal(args, []string{"target", "list", "--installed"})
 	case "cargo":
-		return subcommand(args, "new init check build test fmt clippy run tree metadata help") ||
+		return slices.Equal(args, []string{"--list"}) || subcommand(args, "new init check build test fmt clippy run tree metadata help") ||
 			len(args) >= 2 && args[0] == "loco" && subcommand(args[1:], "start --help --version")
 	case "loco":
 		return subcommand(args, "new start")

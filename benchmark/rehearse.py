@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = Path(__file__).resolve().parent
 COMMANDS = (HERE / "commands.txt").read_text().splitlines()
-GENERATE, _, _, TEST, START, VERIFY = COMMANDS
+GENERATE, _, _, TEST, START, VERIFY = COMMANDS[:6]
 
 
 class Model(BaseHTTPRequestHandler):
@@ -29,6 +29,9 @@ class Model(BaseHTTPRequestHandler):
         if not self.server.strict:
             calls.insert(5, ("bash", {"operation": "run", "process_id": "job-1",
                                       "command": r'sleep 3; curl -s -o /dev/null -w "HTTP %{http_code}\n" http://localhost:5150/ ; echo ---; tail -20 "my_notes/server.log" 2>/dev/null || tail -20 server.log 2>/dev/null'}))
+            calls.insert(5, ("bash", {"operation": "wait", "process_id": "job-1",
+                                      "url": "http://127.0.0.1:5150/"}))
+            calls.insert(5, ("bash", {"operation": "list"}))
         message = {"role": "assistant", "content": ""}
         if len(results) < len(calls):
             name, args = calls[len(results)]
@@ -63,7 +66,7 @@ def rehearse(strict):
         model.strict = strict
         threading.Thread(target=model.serve_forever, daemon=True).start()
         args = [HERE.parent / "harness", "run", "--base-url", f"http://127.0.0.1:{model.server_port}",
-                "--prompt-file", HERE / "task.md", "--max-turns", "9", "--command-timeout", "10s"]
+                "--prompt-file", HERE / "task.md", "--command-timeout", "10s"]
         if strict:
             args.append("--strict-shell")
         for command in COMMANDS if strict else [VERIFY]:
@@ -77,6 +80,8 @@ def rehearse(strict):
                     "PASS: HTTP CRUD", "job-1"]
         if not strict:
             expected.insert(5, "HTTP 200\n---\nfixture log")
+            expected.insert(5, "job-1: ready; HTTP 200")
+            expected.insert(5, "job-1: running")
         for result, marker in zip(model.results, expected, strict=True):
             if marker not in result:
                 raise RuntimeError(result)

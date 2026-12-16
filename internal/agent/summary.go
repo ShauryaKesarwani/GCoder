@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"gcoder/internal/metrics"
+	"gcoder/internal/tools"
 )
 
 // One summary per session, even when the user asks several questions.
 type summary struct {
 	metrics.Totals
+	ShellApprovals                         *tools.ApprovalStats
 	Endpoint                               string
 	Compactions                            int
 	Model                                  string
@@ -23,6 +25,7 @@ type summary struct {
 	CostNanoUSD                            *int64
 	WebProvider                            string `json:",omitempty"`
 	WebCalls                               int    `json:",omitempty"`
+	WebCacheHits                           int    `json:",omitempty"`
 	WebCostNanoUSD                         *int64 `json:",omitempty"`
 	ContextEstimate, ContextLimit          int
 	Termination                            string
@@ -33,6 +36,7 @@ func (run *Run) Finish(reason error) error {
 	run.Tools.Jobs.StopAll()
 	if web := run.Tools.Web; web != nil {
 		run.stats.WebProvider, run.stats.WebCalls = web.Name, web.Calls
+		run.stats.WebCacheHits = web.CacheHits
 		if web.Name == "deepseek" {
 			run.stats.WebCostNanoUSD = &web.CostNanoUSD
 			if run.stats.CostNanoUSD != nil {

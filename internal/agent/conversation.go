@@ -87,8 +87,13 @@ func (run *Run) Start() error {
 	}
 	// Background processes belong to the conversation, not an individual turn.
 	run.Tools.Jobs = &process.Jobs{}
+	run.Tools.Approvals = &tools.ApprovalStats{}
+	run.stats.ShellApprovals = run.Tools.Approvals
 	run.Tools.Todos = &tools.Todos{}
 	run.Tools.Outputs = &tools.Outputs{Dir: run.Log.Dir}
+	if web := run.Tools.Web; web != nil {
+		web.Outputs = run.Tools.Outputs
+	}
 	run.Tools.Shell.CaptureBytes = 1 << 20
 	run.Tools.Guidance, err = tools.NewGuidance(run.Tools.Root)
 	if err != nil {
@@ -106,7 +111,7 @@ func (run *Run) Start() error {
 		system.Content += `
 Interactive decisions: whenever you need the user to choose, call the question tool instead of ending with a prose question or numbered menu. This includes prerequisite setup (e.g. verify first, prepare installation, or defer), implementation alternatives and explicit requests for options. Give a recommendation and wait for the result before dependent actions. If delegated, choose a reversible default. A decision is not shell permission: installation commands still require separate approval. Never treat an inspection-only request as permission to install.`
 	} else {
-		system.Content += "\nWork autonomously through implementation, tests, repairs and verification in this turn. Choose reversible defaults within scope; do not pause for routine decisions. If blocked by missing authorization or essential information, complete independent work and report the exact blocker."
+		system.Content += "\nFor implementation requests, work autonomously through tests, repairs and verification. Choose reversible defaults within scope; do not pause for routine decisions. If blocked by missing authorization or essential information, complete independent work and report the exact blocker."
 	}
 	if guidance := run.Tools.Guidance.Prompt(); guidance != "" {
 		system.Content += "\n\n" + run.Log.Clean(guidance)

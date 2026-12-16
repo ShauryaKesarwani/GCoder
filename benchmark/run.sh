@@ -39,5 +39,5 @@ done < "$here/commands.txt"
 export SEARCH_PROVIDER=keyless
 exec "$here/../harness" run "$project" --env-file /dev/null --allow-paid \
   --base-url "$url" --model "$model" --thinking auto --decisions auto --strict-shell \
-  --command-timeout 30m --max-turns 60 --budget-usd 5 "${allowed[@]}" \
+  --command-timeout 30m --max-turns 150 --budget-usd 5 "${allowed[@]}" \
   --prompt "$(cat "$here/task.md" "$here/commands.txt")"

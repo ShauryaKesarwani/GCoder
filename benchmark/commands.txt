@@ -4,3 +4,10 @@ cd notes && cargo fmt
 cd notes && cargo test
 cd notes && BINDING=127.0.0.1 PORT=5150 cargo loco start
 gcoder-check
+loco --version
+loco new --help
+cargo --version
+rustc --version
+cd notes && cargo build
+cd notes && cargo fmt --check
+cd notes && cargo loco start --help

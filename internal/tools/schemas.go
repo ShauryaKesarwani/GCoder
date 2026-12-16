@@ -38,21 +38,24 @@ run (default): wait for command to finish. start: launch a server without & and 
 Both require command; omit process_id. Choose a positive timeout in seconds (default and maximum %d).
 Set a shorter timeout when appropriate. If a command needs more than this limit, ask the user to increase --command-timeout or COMMAND_TIMEOUT for a new session; do not bypass the limit.
 Only start accepts timeout 0 for services needed until stopped or session exit.
-status: inspect state and output. stop: terminate the job. Both take only operation and process_id.
+list: no other arguments; rediscover session job IDs before managing a server. status/stop: only operation and process_id. Never terminate by OS PID.
+wait: check an existing job with process_id and loopback http://host:port/path URL (url), optional expected_status (default 200) and timeout (default 30, max 120 seconds). No redirects. Strict shell requires preapproved commands instead.
 Use native tools for files.`, tools.Shell.Name, tools.Timeout/time.Second)
 		if tools.StrictShell {
 			description += "\nStrict shell: use exact preapproved commands for builds, tests and HTTP checks."
 		} else if tools.Shell.Name == "PowerShell" {
 			description += "\nUse simple commands and curl.exe for loopback HTTP. Compound PowerShell expressions may require approval."
 		} else {
-			description += "\nPrefer simple workspace-relative commands. Routine builds/tests, short sleeps, tail and loopback curl are automatic; complex shell syntax, installs and external URLs may need approval. Start servers via project runners without log redirects; status captures output. For readiness use curl -sS --retry 5 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' http://127.0.0.1:PORT/ then check job status on failure."
+			description += "\nPrefer simple workspace-relative commands. Routine builds/tests, short sleeps, tail and loopback curl are automatic; complex shell syntax, installs and external URLs may need approval. Start servers via project runners without log redirects, then wait for readiness; status captures output."
 		}
 		schemas = append(schemas, tool("bash", description, `{
 			"type":"object",
 			"properties":{
 				"command":{"type":"string"},
 				"timeout":{"type":"integer","minimum":0},
-				"operation":{"type":"string","enum":["run","start","status","stop"]},
+				"operation":{"type":"string","enum":["run","start","list","wait","status","stop"]},
+				"url":{"type":"string","description":"wait only: local HTTP readiness endpoint"},
+				"expected_status":{"type":"integer","minimum":100,"maximum":599},
 				"process_id":{"type":"string","description":"Session job ID returned by start, e.g. job-1"}
 			},
 			"additionalProperties":false

@@ -129,7 +129,19 @@ One task and exit:
 harness run ./my-project --allow-paid --prompt "Run tests and explain any failures."
 ```
 
-Defaults: `./work`, 60 model calls per prompt, 10-minute command timeout.
+Defaults: `./work`, 60 model calls per chat prompt or 150 for one-shot tasks,
+10-minute command timeout. `MAX_TURNS` or `--max-turns` overrides both modes.
+Web tools share 10 provider calls per session (`MAX_WEB_REQUESTS` or
+`--max-web-requests`, 1–100). Successful repeat fetches of the exact URL
+reuse the saved page, even after the allowance runs out.
+
+Prefix a prompt with `read-only:` to block file edits and shell execution for
+that turn. GCoder also recognizes common standalone explanation requests.
+Native inspection tools and background job `list`/`status` remain available.
+Bash and Git Bash use `pipefail` so a successful `tail` cannot hide a failed test.
+The agent can `wait` for a loopback HTTP status while a managed job is alive
+(30 seconds by default, up to 120 within the command timeout). Strict mode
+uses preapproved verification commands instead.
 Session records live under `~/.gcoder`; `/session` shows the actual location.
 Use `harness run -h` for all options.
 

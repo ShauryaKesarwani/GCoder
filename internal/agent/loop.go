@@ -14,6 +14,7 @@ var ErrTurnLimit = errors.New("prompt turn limit reached")
 // Ask resets only the current prompt's allowance. History, context, spend and
 // summary counters belong to the whole conversation.
 func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
+	run.Tools.InspectOnly = inspectionRequest(prompt)
 	if run.EnableRevert {
 		run.rememberTurn(prompt)
 	}
@@ -75,8 +76,31 @@ func (run *Run) Ask(ctx context.Context, prompt string) (string, error) {
 	}
 	run.stats.PromptLimits++
 	run.promptLimited = true
-	run.Tools.Jobs.StopAll()
+	if !run.Tools.InspectOnly {
+		run.Tools.Jobs.StopAll()
+	}
 	return "", ErrTurnLimit
+}
+
+// A narrow guard for standalone explanation requests, even if a checkpoint
+// still contains unfinished implementation todos. Re-evaluate on each turn.
+func inspectionRequest(prompt string) bool {
+	text := strings.ToLower(strings.TrimSpace(prompt))
+	text = strings.TrimPrefix(text, "please ")
+	if strings.HasPrefix(text, "read-only:") {
+		return true
+	}
+	for _, prefix := range []string{"explain ", "describe ", "summarize ", "summarise ", "how does ", "can you explain ", "what is "} {
+		if strings.HasPrefix(text, prefix) {
+			for _, action := range []string{"and fix ", "and implement ", "and update ", "and run ", "and change ", "and add ", "and write ", "then "} {
+				if strings.Contains(text, action) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // Limit the reminder to direct requests for a choice, not every question

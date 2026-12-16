@@ -52,7 +52,9 @@ with model, modes, elapsed time, requests, tokens, context percentage and cache 
 | Cache and context | Fixed instructions and ordered tools for chat. Near the context limit or on `/compact [focus]`, prune older results locally, then summarize a digest with up to 8,192 output tokens. Keep a local fallback, decisions, complete recent batches and output references. One checkpoint follows the system prompt. |
 | Large tool results | Send a 4 KiB head/tail preview. `read_output` searches or pages through a private, temporary session file by ID. The model can recover old evidence without repeating commands or replaying entire logs. |
 | First run | No Git repository required. Chat offers to create missing project directories. The agent can propose missing prerequisites, run approved setup commands and check versions. |
-| Limits | 60 calls per prompt by default. Persistent Flash spend reservations, no automatic paid retries. |
+| Reliability | Bash `pipefail`, job rediscovery after compaction, bounded loopback HTTP readiness and a per-prompt `read-only:` guard. |
+| Measurement | `summary.json` includes shell approval outcomes, web cache hits, reasoning tokens and provider-reported USD totals with reporting counts. |
+| Limits | 60 calls per chat prompt or 150 one-shot. Configurable session web quota with exact-URL fetch reuse. Persistent Flash spend reservations, no automatic paid retries. |
 
 ## Evidence and next steps
 

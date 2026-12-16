@@ -1,5 +1,23 @@
 # GCoder build log
 
+## 16 December · Lessons from the Windows logs
+
+`cargo test | tail` used to report only the exit status of `tail`. Bash
+`pipefail` now preserves a failing upstream status. This is similar to checking
+both Python `Popen.returncode` values instead of just the last one.
+
+GCoder keeps live process handles outside the transcript. Think of `Jobs` as
+a session-owned Python registry: a checkpoint records a snapshot, `list`
+refreshes it and `wait` watches a job's completion channel while polling a
+loopback endpoint. The endpoint status alone cannot establish port ownership.
+The inspection guard is recomputed from the new prompt, independent of the summary.
+
+Nullable reasoning counters distinguish zero from missing. Nested counters take
+priority over top-level counters. `ProviderCostUSD` sums reported model costs;
+compare `ProviderCostReports` with `Calls` before treating it as complete.
+Only the conservative ledger controls spending. Cached web previews keep the
+original `read_output` ID so a repeat fetch needs no new provider call.
+
 ## Highlights · 15 December 2026
 
 - GCoder went from a single DeepSeek request to a Go CLI that can edit files, run commands and follow up in the same conversation.

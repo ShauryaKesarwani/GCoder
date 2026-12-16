@@ -89,7 +89,8 @@ func commandEnv() []string {
 
 // Both modes start exactly the same way. Only who waits for the command differs.
 func (shell Shell) launch(ctx context.Context, dir, command string, output *capture) (*exec.Cmd, func(), error) {
-	args := []string{"--noprofile", "--norc", "-c", command}
+	// A successful tail must not turn a failed build into a passing result.
+	args := []string{"--noprofile", "--norc", "-o", "pipefail", "-c", command}
 	if shell.Name == "PowerShell" {
 		args = []string{"-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
 			"$ErrorActionPreference='Stop'; " + command + "\nif (!$?) { exit 1 }; exit $LASTEXITCODE"}
