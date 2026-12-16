@@ -62,6 +62,15 @@ You> Change the greeting to Hello, world!
   directory explicitly. `--workspace .` grants access to the launch directory.
 - `/help`, `/todos`, `/skills`, `/session` and `/exit` work locally without
   consuming model calls or starting new todos.
+- `/compact` in either terminal summarizes older exchanges without creating
+  a todo. It can use one billable model call. If the local checkpoint would
+  not save space, GCoder skips the call. See [compaction](docs/benchmark.md#compaction).
+- In `--ui`, the single-prompt composer grows from one to five text rows
+  (three to seven rows including borders). Shift+Enter adds a line when the
+  terminal distinguishes it from Enter. Ctrl+J or Alt+Enter also work.
+  Ctrl+↑/↓ scrolls one chat line; PgUp/PgDn and the mouse wheel scroll too.
+  Tab cycles thinking settings while idle. The footer shows the selected mode;
+  the next chat request uses it. Provider support varies.
 
 ### Open an existing project from anywhere
 
@@ -439,7 +448,7 @@ The SDK adapter is scoped to one assistant tool batch.
   The estimate uses encoded bytes, a discount for fixed English schemas,
   framing slack and prior reported usage. It is not a tokenizer. GCoder shrinks
   the response allowance and stops before calling when fewer than 256 estimated
-  tokens remain. At 85% pressure it first attempts a [local checkpoint](docs/benchmark.md#compaction).
+  tokens remain. At 85% pressure it first attempts a [hybrid checkpoint](docs/benchmark.md#compaction).
   The private transcript stays append-only.
 - Use relative paths with `/`. Native tools use `os.Root`, reject symlinks,
   `.git` and real `.env` paths, and handle text up to 1 MiB. Reads default to

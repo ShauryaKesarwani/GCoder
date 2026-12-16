@@ -26,9 +26,12 @@ Command approvals stay separate.
 
 **Local commands** (no model calls): `/help` controls · `/todos` progress ·
 `/skills` catalog · `/session` workspace and logs · `/exit` quit.
+**`/compact`** requests a shorter context and may use one model call.
 
-**Controls:** Ctrl+C exits and stops managed jobs. In `--ui`, Ctrl+J or
-Alt+Enter inserts a line, PgUp/PgDn or the mouse wheel scrolls, and arrows +
+**Controls:** Ctrl+C exits and stops managed jobs. In `--ui`, Shift+Enter
+(fallback: Ctrl+J or Alt+Enter) inserts a line. The input grows from one to
+five text rows. Tab cycles thinking modes when idle. Ctrl+↑/↓ scrolls a line,
+PgUp/PgDn or the mouse wheel scrolls, and arrows +
 Enter or a number select a choice. Y approves a command once; N declines.
 The UI renders Markdown, muted tool activity, a colored input area and a footer
 with model, modes, elapsed time, requests, tokens, context and cache rate.
@@ -44,7 +47,7 @@ with model, modes, elapsed time, requests, tokens, context and cache rate.
 | Instructions | Root `AGENTS.md` at startup. Project/global `.agents/skills/*/SKILL.md` and standalone `SKILLS.md`; `load_skill` reads instructions on demand. Project skills win. |
 | Planning | `todo` creates and updates steps with stable IDs. `question` collects user choices in ask mode. |
 | History | Private transcript, todo snapshots, usage per call and final summary. Exact session resume is pending. |
-| Cache and context | Fixed instructions and ordered tool definitions. Append results until context pressure triggers one checkpoint immediately after the system prompt. Preserve decisions and recent complete tool batches; replace old outputs with references. |
+| Cache and context | Fixed instructions and ordered tools for chat. At 85% context pressure or `/compact`, prune older results locally, then summarize a short digest with the model. Keep a local fallback, decisions, complete recent batches and output references. One checkpoint follows the system prompt. |
 | Large tool results | Send a 4 KiB head/tail preview. `read_output` searches or pages through a private, temporary session file by ID. The model can recover old evidence without repeating commands or replaying entire logs. |
 | First run | No Git repository required. Chat offers to create missing project directories. The agent can propose missing prerequisites, run approved setup commands and check versions. |
 | Limits | 60 calls per prompt by default. Persistent Flash spend reservations, no automatic paid retries. |

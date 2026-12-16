@@ -2,8 +2,10 @@
 
 `[x]` verified · `[~]` in progress · `[ ]` pending. Deadline: **22 Dec 2026, EOD IST**.
 
-**Next:** install and verify Loco prerequisites, confirm Respan pricing and
-authorize a minimal cache probe. [Interviewer feature sheet](docs/features.md).
+**Next:** test GCoder's interactive first-run setup on a disposable machine
+without preinstalling Loco. Then rehearse the full task unattended with a
+development model. Confirm Respan pricing and authorize a minimal cache probe
+before the cold final run. [Interviewer feature sheet](docs/features.md).
 See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md).
 
 ## Stage 1 — Provider, agent loop and accounting
@@ -63,6 +65,8 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 - [~] External verifier checks CRUD, HTML, tests and server lifecycle. Exercise independent mode against real Loco and check the frontend in a browser.
 - [x] Linux offline rehearsal: scripted failure → edit → passing retry → real curl against fixture → cleanup.
 - [x] Local compaction with deterministic checkpoints, preserved tool groups, transcript and logged cache boundaries.
+- [x] Hybrid compaction and `/compact` in both terminals. Mock-test metered summary, local fallback, latest-call reserve and continuation.
+- [x] Full-screen composer grows from 3 to 7 rows with borders. Single prompt, Shift+Enter, Ctrl+↑/↓ and idle Tab thinking changes.
 - [x] Cap long tool previews, retain session-private output references and recover evidence after compaction. Test ID paging, search, cleanup and mixed question batches.
 - [x] Offline fresh-machine fixture: missing folder confirmation, absent Git/Rust/Loco on PATH, approved simulated setup, verification and large-output recovery.
 - [ ] Test real prerequisite setup with explicit user consent on a clean machine.
