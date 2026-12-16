@@ -65,6 +65,7 @@ The model endpoint and model ID stay independent.
 ```dotenv
 SEARCH_PROVIDER=firecrawl
 FIRECRAWL_API_KEY=
+DEEPSEEK_API_KEY=
 DEEPSEEK_SEARCH_API_KEY=
 ```
 
@@ -72,10 +73,14 @@ DEEPSEEK_SEARCH_API_KEY=
   Checks remaining credits before each call. Basic search uses two credits
   for up to ten results; a basic HTML fetch uses one. PDF parsing is limited to one page.
 - `deepseek`: standalone DeepSeek Search and Fetch, $0.00075 per successful
-  request, reserved from the cumulative DeepSeek ledger. Set `DEEPSEEK_SEARCH_API_KEY`
-  when using FreeInference or another gateway. On the official DeepSeek endpoint
-  GCoder can reuse the model key if this field is empty.
+  request, reserved from the cumulative DeepSeek ledger. `DEEPSEEK_SEARCH_API_KEY`
+  takes priority. If omitted or blank, GCoder uses `DEEPSEEK_API_KEY`.
+  With FreeInference or another gateway, put its key in `MODEL_API_KEY` and
+  use a separate official DeepSeek key for search.
 - `off` (default): omit both tools. Loopback model runs always disable external search.
+
+Missing credentials stop startup before any request and name the settings to fix.
+Only the selected search provider needs credentials.
 
 Try: **Search for the Loco Rust framework, fetch the official homepage and cite the URL.**
 The model sends `web_search` a `query` and optional `limit` (1–10, default 5),

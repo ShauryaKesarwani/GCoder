@@ -106,32 +106,23 @@ func Parse(args []string, input io.Reader) (Config, error) {
 	if err != nil {
 		return settings, err
 	}
-	key := get("MODEL_API_KEY", "")
-	legacyKey := get("DEEPSEEK_API_KEY", "")
-	firecrawl, searchKey := get("FIRECRAWL_API_KEY", ""), get("DEEPSEEK_SEARCH_API_KEY", "")
+	key := strings.TrimSpace(get("MODEL_API_KEY", ""))
+	legacyKey := strings.TrimSpace(get("DEEPSEEK_API_KEY", ""))
+	firecrawl := strings.TrimSpace(get("FIRECRAWL_API_KEY", ""))
+	searchKey := strings.TrimSpace(get("DEEPSEEK_SEARCH_API_KEY", ""))
 	settings.Redactions = []string{key, legacyKey, firecrawl, searchKey}
 	if err := settings.configureEndpoint(base, key, legacyKey); err != nil {
 		return settings, err
 	}
 	// A loopback model must never be able to trigger a live search.
 	if settings.Paid {
-		settings.SearchProvider = strings.ToLower(get("SEARCH_PROVIDER", "off"))
-		switch settings.SearchProvider {
-		case "", "off":
-			settings.SearchProvider = ""
-		case "firecrawl":
-			settings.SearchKey = firecrawl
-		case "deepseek":
-			settings.SearchKey = searchKey
-			// Only reuse a model key already destined for the official API.
-			if searchKey == "" && (settings.URL == endpoint || settings.URL == endpoint+"/v1") {
-				settings.SearchKey = settings.Key
-			}
-		default:
-			return settings, errors.New("SEARCH_PROVIDER must be off, firecrawl or deepseek")
+		searchErr := settings.configureSearch(get("SEARCH_PROVIDER", "off"), firecrawl, searchKey, legacyKey)
+		var modelErr error
+		if settings.Key == "" {
+			modelErr = errors.New("missing model key: set MODEL_API_KEY for your provider or DEEPSEEK_API_KEY for DeepSeek")
 		}
-		if settings.SearchProvider != "" && strings.TrimSpace(settings.SearchKey) == "" {
-			return settings, fmt.Errorf("missing search key for %s: set FIRECRAWL_API_KEY or DEEPSEEK_SEARCH_API_KEY for the selected provider", settings.SearchProvider)
+		if err := errors.Join(modelErr, searchErr); err != nil {
+			return settings, err
 		}
 	}
 	if !settings.Interactive && settings.Prompt == "" {
@@ -192,8 +183,34 @@ func (settings *Config) configureEndpoint(base, key, legacyKey string) error {
 	if settings.Key == "" && (settings.URL == base || official && base == endpoint) {
 		settings.Key = legacyKey
 	}
-	if strings.TrimSpace(settings.Key) == "" {
-		return errors.New("set MODEL_API_KEY for this endpoint or configure MODEL_BASE_URL alongside DEEPSEEK_API_KEY")
+	return nil
+}
+
+func (settings *Config) configureSearch(provider, firecrawl, searchKey, deepseekKey string) error {
+	settings.SearchProvider = strings.ToLower(strings.TrimSpace(provider))
+	switch settings.SearchProvider {
+	case "", "off":
+		settings.SearchProvider = ""
+	case "firecrawl":
+		if firecrawl == "" {
+			return errors.New("Firecrawl search: set FIRECRAWL_API_KEY or use SEARCH_PROVIDER=off")
+		}
+		settings.SearchKey = firecrawl
+	case "deepseek":
+		if searchKey == "" {
+			searchKey = deepseekKey
+		}
+		if searchKey == "" {
+			return errors.New("DeepSeek search: set DEEPSEEK_SEARCH_API_KEY or DEEPSEEK_API_KEY, or use SEARCH_PROVIDER=off")
+		}
+		// Older configs may store a gateway's model key in DEEPSEEK_API_KEY.
+		address, _ := url.Parse(settings.URL) // validated by configureEndpoint
+		if !strings.EqualFold(address.Hostname(), "api.deepseek.com") && searchKey == settings.Key {
+			return errors.New("DeepSeek search: use MODEL_API_KEY for your gateway and a separate DeepSeek key in DEEPSEEK_API_KEY or DEEPSEEK_SEARCH_API_KEY")
+		}
+		settings.SearchKey = searchKey
+	default:
+		return errors.New("SEARCH_PROVIDER must be off, firecrawl or deepseek")
 	}
 	return nil
 }
