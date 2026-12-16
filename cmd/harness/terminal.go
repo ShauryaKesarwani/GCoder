@@ -19,9 +19,9 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 	}
 	defer func() { err = conversation.Finish(err) }()
 
-	fmt.Fprintln(output, "Type a prompt. Ctrl+C or Ctrl+D exits.")
+	fmt.Fprintf(output, "GCoder · %d calls per prompt · /help for commands · Ctrl+C to exit\n", conversation.MaxTurns)
 	scanner := bufio.NewScanner(input)
-	scanner.Buffer(make([]byte, 4096), conversation.ContextLimit)
+	scanner.Buffer(make([]byte, min(4096, conversation.ContextLimit)), conversation.ContextLimit)
 	// Use the same scanner for both prompts so buffered input isn't lost.
 	conversation.Tools.Confirm = func(ctx context.Context, command string) (bool, error) {
 		fmt.Fprintf(output, "Run %q? [y/N] ", command)
@@ -29,8 +29,14 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 		answer = strings.ToLower(strings.TrimSpace(answer))
 		return answer == "y" || answer == "yes", err
 	}
+	turn := 1
+	showTurn := true
 	for {
-		fmt.Fprint(output, "\nYou> ")
+		if showTurn {
+			fmt.Fprintf(output, "\n── Turn %d ──────────────────────────────\n", turn)
+			showTurn = false
+		}
+		fmt.Fprint(output, "You> ")
 		prompt, err := readPrompt(ctx, scanner)
 		if err == io.EOF || err == context.Canceled {
 			fmt.Fprintln(output)
@@ -39,9 +45,30 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 		if err != nil {
 			return err
 		}
-		if strings.TrimSpace(prompt) == "" {
+		switch strings.TrimSpace(prompt) {
+		case "":
 			continue
+		case "/help":
+			fmt.Fprintln(output, "/todos    Show task progress\n/skills   List available skills\n/session  Show workspace and logs\n/exit     End the session")
+			continue
+		case "/skills":
+			catalog := conversation.Tools.Guidance.Catalog()
+			if catalog == "" {
+				catalog = "No skills found. Add .agents/skills/<name>/SKILL.md and restart."
+			}
+			fmt.Fprintln(output, conversation.Log.Clean(strings.TrimSpace(catalog)))
+			continue
+		case "/todos":
+			fmt.Fprintln(output, conversation.Log.Clean(conversation.Tools.Todos.Display()))
+			continue
+		case "/session":
+			fmt.Fprintf(output, "Workspace: %s\nSession: %s\n", conversation.Tools.Root.Name(), conversation.Log.Dir)
+			continue
+		case "/exit":
+			return nil
 		}
+		turn++
+		showTurn = true
 		answer, err := conversation.Ask(ctx, prompt)
 		if errors.Is(err, agent.ErrTurnLimit) {
 			fmt.Fprintln(output, "Call limit reached for this prompt. Background jobs stopped. Send a follow-up to continue.")
@@ -53,11 +80,10 @@ func chat(ctx context.Context, conversation *agent.Run, input io.Reader, output 
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintln(output, "Agent>", answer); err != nil {
+		if _, err := fmt.Fprintln(output, "\nAgent>", answer); err != nil {
 			return err
 		}
 	}
-
 }
 
 // A terminal read can block until Enter. Let Ctrl+C return immediately so

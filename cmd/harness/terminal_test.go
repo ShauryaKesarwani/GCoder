@@ -56,9 +56,9 @@ func TestChatFollowUp(t *testing.T) {
 	conversation := agent.Run{
 		Client: deepseek.New(server.URL, ""),
 		Tools:  tools.Registry{Root: root},
-		Log:    log, MaxTurns: 5, Effort: "auto", Progress: io.Discard,
+		Log:    log, MaxTurns: 1, Effort: "auto", Progress: io.Discard,
 	}
-	input := strings.NewReader("\nfirst question\nfollow-up\n")
+	input := strings.NewReader("\nfirst question\n/todos\n/session\nfollow-up\n")
 	var output bytes.Buffer
 	if err := chat(t.Context(), &conversation, input, &output); err != nil {
 		t.Fatal(err)
@@ -67,8 +67,11 @@ func TestChatFollowUp(t *testing.T) {
 		t.Fatal(output.String())
 	}
 	data, err := os.ReadFile(filepath.Join(log.Dir, "summary.json"))
-	var summary struct{ Turns int }
-	if err != nil || json.Unmarshal(data, &summary) != nil || summary.Turns != 2 {
+	if !strings.Contains(output.String(), "#1 [completed] first question") || !strings.Contains(output.String(), log.Dir) {
+		t.Fatal("missing local todo or session output")
+	}
+	var summary struct{ Turns, Prompts, TodosCompleted int }
+	if err != nil || json.Unmarshal(data, &summary) != nil || summary.Turns != 2 || summary.Prompts != 2 || summary.TodosCompleted != 2 {
 		t.Fatal("expected one summary covering both questions")
 	}
 }
