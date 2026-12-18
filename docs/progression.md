@@ -25,7 +25,6 @@ original `read_output` ID so a repeat fetch needs no new provider call.
 - A live FreeInference session used Firecrawl to search, fetch and cite a source.
 - An outside-directory terminal run loaded project instructions and a named skill,
   inspected Go source with four native tools and preserved the plan across prompts.
-- **Still to measure:** the prompt-cache hit rate on an autonomous Rust/Loco Notes API run with official DeepSeek Flash.
 
 ## How it came together
 

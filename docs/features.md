@@ -63,9 +63,5 @@ with model, modes, elapsed time, requests, tokens, context percentage and cache 
   discover Cargo and Homebrew paths without shell profiles. macOS Intel and
   Apple Silicon cross-built; native macOS untested. Windows prefers Git Bash
   and falls back to PowerShell.
-* **Development:** [FreeInference smoke test](progression.md) and offline
-  recovery/HTTP rehearsal. No official benchmark result yet.
-* **[Benchmark](benchmark.md):** cold Respan DeepSeek Flash run, $5 final-run
-  cap, Rust/Loco Notes CRUD, browser UI, tests and live curl checks. Score =
-  total cache hits / (total hits + total misses), from raw provider usage.
+* **Benchmark:** [usage logs and metrics](../benchmark/results/README.md).
 * **Next UI work:** `@` file picker, `/` suggestions and configurable shortcuts.

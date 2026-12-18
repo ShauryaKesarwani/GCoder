@@ -1,0 +1,145 @@
+    Finished `test` profile [unoptimized] target(s) in 0.29s
+     Running unittests src/lib.rs (target/debug/build/notes/f74ea7d67b741841/out/notes-f74ea7d67b741841)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/main.rs (target/debug/build/notes/ff51a3ea6d654afa/out/notes_cli-ff51a3ea6d654afa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/mod.rs (target/debug/build/notes/5f030f820722c564/out/mod-5f030f820722c564)
+
+running 32 tests
+test models::users::can_find_by_email ... ok
+test models::users::can_create_with_password ... ok
+test models::users::can_find_by_pid ... ok
+test models::users::can_reset_password ... ok
+test models::users::can_set_forgot_password_sent ... ok
+test models::users::can_verification_token ... ok
+test models::users::handle_create_with_password_with_duplicate ... ok
+test models::users::magic_link ... ok
+test models::users::can_verified ... ok
+test models::users::test_can_validate_model ... ok
+test requests::auth::can_auth_with_magic_link ... ok
+test requests::auth::can_get_current_user ... ok
+test requests::auth::can_login_with_verify_invalid_password ... ok
+test requests::auth::can_login_without_verify ... ok
+test requests::auth::can_login_with_verify_valid_password ... ok
+test requests::auth::can_reject_invalid_email ... ok
+test requests::auth::can_reject_invalid_magic_link_token ... ok
+test requests::auth::can_resend_verification_email ... ok
+test requests::auth::can_register ... ok
+test requests::auth::cannot_resend_email_if_already_verified ... ok
+test requests::auth::can_reset_password ... ok
+test requests::auth::invalid_verification_token ... ok
+test requests::auth::login_with_un_existing_email ... ok
+test requests::notes::can_create_note ... ok
+test requests::notes::can_get_note_by_id ... ok
+test requests::notes::can_list_notes ... ok
+test requests::notes::can_update_note ... ok
+test requests::notes::notes_page_is_served ... ok
+test tasks::user_create::test_can_run_user_create ... ok
+test tasks::user_create::test_user_email_already_exists ... ok
+test requests::notes::can_delete_note ... ok
+test tasks::user_delete::can_run_user_delete_by_pid ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.96s
+
+   Doc-tests notes
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `dev` profile [unoptimized] target(s) in 0.27s
+    Finished `dev` profile [unoptimized] target(s) in 0.27s
+     Running `target/debug/notes-cli start`
+2026-12-16T20:27:15.886042Z  WARN app: loco_rs::boot: pretty backtraces are enabled (this is great for development but has a runtime cost for production. disable with `logger.pretty_backtrace` in your config yaml) environment=development
+2026-12-16T20:27:15.887815Z  INFO app: loco_rs::db::migrate: auto migrating environment=development
+2026-12-16T20:27:15.889864Z  INFO app: sea_orm_migration::migrator::exec: Applying all pending migrations environment=development
+2026-12-16T20:27:15.889917Z  INFO app: sea_orm_migration::migrator::exec: No pending migrations environment=development
+2026-12-16T20:27:15.889956Z  INFO app: loco_rs::boot: initializers loaded initializers="" environment=development
+2026-12-16T20:27:15.904973Z  INFO app: loco_rs::controller::app_routes: [GET] /_readiness environment=development
+2026-12-16T20:27:15.905088Z  INFO app: loco_rs::controller::app_routes: [GET] /_ping environment=development
+2026-12-16T20:27:15.905131Z  INFO app: loco_rs::controller::app_routes: [GET] /_health environment=development
+2026-12-16T20:27:15.905181Z  INFO app: loco_rs::controller::app_routes: [POST] /api/auth/register environment=development
+2026-12-16T20:27:15.905226Z  INFO app: loco_rs::controller::app_routes: [GET] /api/auth/verify/{token} environment=development
+2026-12-16T20:27:15.905278Z  INFO app: loco_rs::controller::app_routes: [POST] /api/auth/login environment=development
+2026-12-16T20:27:15.905388Z  INFO app: loco_rs::controller::app_routes: [POST] /api/auth/forgot environment=development
+2026-12-16T20:27:15.905429Z  INFO app: loco_rs::controller::app_routes: [POST] /api/auth/reset environment=development
+2026-12-16T20:27:15.905482Z  INFO app: loco_rs::controller::app_routes: [GET] /api/auth/current environment=development
+2026-12-16T20:27:15.905523Z  INFO app: loco_rs::controller::app_routes: [POST] /api/auth/magic-link environment=development
+2026-12-16T20:27:15.905562Z  INFO app: loco_rs::controller::app_routes: [GET] /api/auth/magic-link/{token} environment=development
+2026-12-16T20:27:15.905609Z  INFO app: loco_rs::controller::app_routes: [POST] /api/auth/resend-verification-mail environment=development
+2026-12-16T20:27:15.905652Z  INFO app: loco_rs::controller::app_routes: [GET] /api/notes environment=development
+2026-12-16T20:27:15.905692Z  INFO app: loco_rs::controller::app_routes: [POST] /api/notes environment=development
+2026-12-16T20:27:15.905734Z  INFO app: loco_rs::controller::app_routes: [GET] /api/notes/{id} environment=development
+2026-12-16T20:27:15.905780Z  INFO app: loco_rs::controller::app_routes: [PUT] /api/notes/{id} environment=development
+2026-12-16T20:27:15.905822Z  INFO app: loco_rs::controller::app_routes: [DELETE] /api/notes/{id} environment=development
+2026-12-16T20:27:15.905861Z  INFO app: loco_rs::controller::app_routes: [GET] / environment=development
+2026-12-16T20:27:15.906020Z  INFO app: loco_rs::controller::app_routes: +middleware name="limit_payload" environment=development
+2026-12-16T20:27:15.906075Z  INFO app: loco_rs::controller::app_routes: +middleware name="catch_panic" environment=development
+2026-12-16T20:27:15.906120Z  INFO app: loco_rs::controller::app_routes: +middleware name="etag" environment=development
+2026-12-16T20:27:15.906208Z  INFO app: loco_rs::controller::app_routes: +middleware name="logger" environment=development
+2026-12-16T20:27:15.906250Z  INFO app: loco_rs::controller::app_routes: +middleware name="request_id" environment=development
+2026-12-16T20:27:15.906345Z  INFO app: loco_rs::controller::app_routes: +middleware name="fallback" environment=development
+2026-12-16T20:27:15.906438Z  INFO app: loco_rs::controller::app_routes: +middleware name="powered_by" environment=development
+
+                      ▄     ▀                     
+                                 ▀  ▄             
+                  ▄       ▀     ▄  ▄ ▄▀           
+                                    ▄ ▀▄▄         
+                        ▄     ▀    ▀  ▀▄▀█▄       
+                                          ▀█▄     
+▄▄▄▄▄▄▄  ▄▄▄▄▄▄▄▄▄   ▄▄▄▄▄▄▄▄▄▄▄ ▄▄▄▄▄▄▄▄▄ ▀▀█    
+ ██████  █████   ███ █████   ███ █████   ███ ▀█   
+ ██████  █████   ███ █████   ▀▀▀ █████   ███ ▄█▄  
+ ██████  █████   ███ █████       █████   ███ ████▄
+ ██████  █████   ███ █████   ▄▄▄ █████   ███ █████
+ ██████  █████   ███  ████   ███ █████   ███ ████▀
+   ▀▀▀██▄ ▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀▀▀▀  ▀▀▀▀▀▀▀▀▀▀ ██▀  
+       ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    
+                https://loco.rs
+
+environment: development
+   database: automigrate
+     logger: debug
+compilation: debug
+      modes: server
+
+listening on http://127.0.0.1:5150
+2026-12-16T20:27:16.058076Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=GET http.uri=/ http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=2d126997-0d1c-4fad-93ee-9b35ff3bf8db
+2026-12-16T20:27:16.058239Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=0 ms status=200 http.method=GET http.uri=/ http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=2d126997-0d1c-4fad-93ee-9b35ff3bf8db
+GET / 200 6861
+2026-12-16T20:27:16.067009Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=POST http.uri=/api/notes http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=ee434c29-19aa-4a6c-bf2a-03db52a42e86
+2026-12-16T20:27:16.068391Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=1 ms status=201 http.method=POST http.uri=/api/notes http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=ee434c29-19aa-4a6c-bf2a-03db52a42e86
+POST /api/notes 201 {"id":3,"title":"f41511374d48","body":"First note","created_at":"2026-12-16T20:27:16.067226457Z"}
+2026-12-16T20:27:16.077467Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=GET http.uri=/api/notes http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=6b59067b-82a7-4d03-b829-acf8c4787fdc
+2026-12-16T20:27:16.078446Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=1 ms status=200 http.method=GET http.uri=/api/notes http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=6b59067b-82a7-4d03-b829-acf8c4787fdc
+GET /api/notes 200 [{"id":3,"title":"f41511374d48","body":"First note","created_at":"2026-12-16T20:27:16.067226457Z"}]
+2026-12-16T20:27:16.087442Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=GET http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=b506c801-868b-4f5f-a0c4-ec7aadf229b0
+2026-12-16T20:27:16.088279Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=0 ms status=200 http.method=GET http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=b506c801-868b-4f5f-a0c4-ec7aadf229b0
+GET /api/notes/3 200 {"id":3,"title":"f41511374d48","body":"First note","created_at":"2026-12-16T20:27:16.067226457Z"}
+2026-12-16T20:27:16.097559Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=PUT http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=e2dda624-557e-4749-962c-ecaa31dcfe34
+2026-12-16T20:27:16.099050Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=1 ms status=200 http.method=PUT http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=e2dda624-557e-4749-962c-ecaa31dcfe34
+PUT /api/notes/3 200 {"id":3,"title":"Updated","body":"Edited body","created_at":"2026-12-16T20:27:16.067226457Z"}
+2026-12-16T20:27:16.107651Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=GET http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=1ba60914-1a40-4f94-aff4-d3fe5b207dad
+2026-12-16T20:27:16.108506Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=0 ms status=200 http.method=GET http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=1ba60914-1a40-4f94-aff4-d3fe5b207dad
+GET /api/notes/3 200 {"id":3,"title":"Updated","body":"Edited body","created_at":"2026-12-16T20:27:16.067226457Z"}
+2026-12-16T20:27:16.117902Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=DELETE http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=d2e96327-99b4-450f-9785-14fea425f436
+2026-12-16T20:27:16.119159Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=1 ms status=204 http.method=DELETE http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=d2e96327-99b4-450f-9785-14fea425f436
+DELETE /api/notes/3 204 
+2026-12-16T20:27:16.129190Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=GET http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=e4f80552-1da6-4302-b755-c8f07f924f56
+2026-12-16T20:27:16.129972Z ERROR http-request: loco_rs::controller: controller_error error.msg=Entity not found error.details=Model(EntityNotFound) http.method=GET http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=e4f80552-1da6-4302-b755-c8f07f924f56
+2026-12-16T20:27:16.130086Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=0 ms status=404 http.method=GET http.uri=/api/notes/3 http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=e4f80552-1da6-4302-b755-c8f07f924f56
+GET /api/notes/3 404 {"error":"not_found","description":"Resource was not found"}
+2026-12-16T20:27:16.138898Z DEBUG http-request: tower_http::trace::on_request: started processing request http.method=GET http.uri=/api/notes http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=c025512d-098e-4188-af3b-5e47b2b6ad31
+2026-12-16T20:27:16.139578Z DEBUG http-request: tower_http::trace::on_response: finished processing request latency=0 ms status=200 http.method=GET http.uri=/api/notes http.version=HTTP/1.1 http.user_agent=curl/8.5.0 environment=development request_id=c025512d-098e-4188-af3b-5e47b2b6ad31
+GET /api/notes 200 []
+2026-12-16T20:27:16.141445Z  INFO loco_rs::app: shutting down...
+PASS: HTTP CRUD and HTML delivery; browser behavior untested
+Exit: 0

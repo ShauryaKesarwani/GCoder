@@ -1,0 +1,4 @@
+POST: {'id': 4, 'title': 'Restart test', 'body': 'Persistence check', 'created_at': '2026-12-16T20:27:16.717798177Z'}
+Stopped and restarted server.
+GET: {'id': 4, 'title': 'Restart test', 'body': 'Persistence check', 'created_at': '2026-12-16T20:27:16.717798177Z'}
+PASS: same record after restart; deleted and confirmed absent.

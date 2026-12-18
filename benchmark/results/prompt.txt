@@ -1,0 +1,5 @@
+Build me a small Notes app in Rust with Loco and SQLite. Use the REST template in a folder called notes. Each note should have id, title, body and created_at. I want POST and GET /api/notes and GET, PUT and DELETE /api/notes/:id, plus a simple page at / where I can list, create, edit and delete notes. No login needed.
+
+Please run it end to end yourself. Write tests for all five endpoints, run cargo test and fix any failures. Start the server on 127.0.0.1:5150 and verify the whole flow with real curl requests (the gcoder-check command on PATH does this for you). Stop it when done and tell me what passed.
+
+Loco isn't installed yet. I've approved cargo install loco --version 1.4.0 --locked --debug for this workspace. We're inside a Git repo, so use loco new --name notes --db sqlite --bg async --assets none --allow-in-git-repo to avoid prompts.

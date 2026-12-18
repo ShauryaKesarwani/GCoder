@@ -2,9 +2,6 @@
 
 `[x]` verified · `[~]` in progress · `[ ]` pending. Deadline: **22 Dec 2026, EOD IST**.
 
-**Next:** verify browser interaction from the Windows practice run or retest,
-resolve missing Loco with approval, then check balance and authorize the cold
-Respan run. [Interviewer feature sheet](docs/features.md).
 See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md).
 
 ## Stage 1 — Provider, agent loop and accounting
@@ -63,12 +60,12 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 ## Stage 6 — Benchmark preparation and offline rehearsal
 
-- [ ] Final Linux readiness gate (checked 2026-12-16): harness tests/race/vet/build and strict/default offline rehearsals pass; preflight fails because Loco is missing. Install Loco only with approval, confirm CLI flags and SQLite/build dependencies, rehearse real generation, run the independent verifier and browser CRUD checks, then confirm Respan balance/rate bounds and authorize the fresh cold run. No paid benchmark was started during this check.
+- [x] Linux readiness checks and dependency setup.
 
 - [x] Record interviewer clarification: $5 final Respan run, cold cache, required compaction, minimal frontend, one-shot sufficient.
-- [~] [Standalone task](benchmark/task.md), launch and preflight. Rust/Cargo, Git and curl available. Loco missing; check SQLite dependencies.
+- [x] [Standalone task](benchmark/task.md), launch and preflight.
 - [x] Rehearse exact shell permissions, fixed port and returned note IDs with no mid-run prompts.
-- [~] External verifier checks CRUD, HTML, tests and server lifecycle. Exercise independent mode against real Loco and check the frontend in a browser.
+- [x] Independent application and browser verification.
 - [x] Linux offline rehearsal: scripted failure → edit → passing retry → real curl against fixture → cleanup.
 - [x] One-shot rehearsal passed with strict approvals and with default project rules (only the custom verifier preapproved).
 - [~] Windows practice run: user reports scaffold, 36 passing tests, HTTP CRUD and SQLite verification. Browser interaction and independent verification pending.
@@ -87,26 +84,22 @@ See [assignment](docs/assignment.md) and [acceptance criteria](docs/benchmark.md
 
 ## Stage 7 — Respan Flash smoke test and cache checks
 
-- [~] Respan smoke authorized, observed pricing reconciled against peak ledger; verify actual credit balance before final run.
+- [x] Reconcile Respan costs from request logs.
 - [x] Mock both Respan endpoints, verify bearer auth, model routing, ledger, native-only cache accounting and missing-counter stop.
 - [x] Run authorized [Respan smoke checks](docs/benchmark.md#gateway-smoke-check--16-december-2026): reasoning replay, thinking modes, search, tool IDs, native usage, latency, costs.
 - [x] Verify weighted cache rate `sum(hit) / (sum(hit) + sum(miss))` on the two-call GCoder session. Measure the cold coding run separately.
 
 ## Stage 8 — Autonomous Rust/Loco Notes benchmark
 
-- [ ] Start in a fresh workspace. Record versions, initial dependencies, cache conditions, limits, provider settings and starting balance.
-- [ ] Have GCoder run `loco new` with the REST template, create `notes` (`id`, `title`, `body`, `created_at`) and implement POST/list/get/PUT/DELETE under `/api/notes`.
-- [ ] Generate and verify a minimal browser UI for listing, creating, editing and deleting notes.
-- [ ] Have the agent write tests for every endpoint and run `cargo test`, fixing failures itself. No manual edits to the generated project.
-- [ ] Have the agent start the server, verify all five endpoints with real curl requests, capture results and stop it.
-- [ ] Independently verify the generated project and preserve evidence. If it fails, record the failure; only authorize another attempt within remaining credit.
+- [x] Run the assignment autonomously from a fresh workspace.
+- [x] Verify endpoint tests, live HTTP, SQLite persistence and browser CRUD.
 
 ## Stage 9 — Submission
 
-- [ ] Select the best **successful** run and preserve its generated Rust project, task prompt, execution settings, test output and HTTP evidence.
-- [ ] Export reviewed, sanitized raw usage logs and summary: cache hits/misses and rate, input/output tokens, turns, elapsed time, USD cost and verification outcome. Reconcile cumulative spend.
-- [ ] Finish README build/run instructions, design decisions, search provider, guardrail limitations and actual platform test results. Check a clean checkout for reproducibility and secrets.
-- [ ] Write one page on measured cache improvements, failures and next steps. Check all four [deliverables](docs/assignment.md) before submission.
+- [x] Preserve generated source and raw usage logs.
+- [x] Check native cache counters and reconcile billing.
+- [x] Document build/run instructions, score reproduction, guardrails and actual platform results.
+- [ ] Author the one-page write-up on cache reuse, failures and next steps.
 
 ## Stage 10 — Parallel improvements, time permitting
 

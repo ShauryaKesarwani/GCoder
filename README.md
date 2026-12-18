@@ -1,84 +1,61 @@
 # GCoder
 
-A Go coding agent that explores a project, edits files, runs commands and tests,
-and keeps the conversation going. It uses a custom agent loop and raw HTTP with
-OpenAI-compatible model APIs. DeepSeek Flash through Respan is the default.
+A Go coding-agent CLI using DeepSeek Flash through Respan. It explores code,
+edits files, runs commands and tests, and keeps context across follow-up prompts.
+The agent loop and provider client are implemented directly, without an agent SDK.
 
-## Start with the interactive UI
+## Build and run
 
-After building and adding your model key below:
+Requires Go 1.25+. Linux/macOS use Bash. On Windows, install
+[Git for Windows](https://git-scm.com/download/win) for Git Bash; GCoder falls
+back to PowerShell when Bash is unavailable. WSL is not required.
 
-**Linux / macOS**
-
-```bash
-./harness run ./my-project --ui
-```
-
-**Windows PowerShell**
-
-```powershell
-.\harness.exe run .\my-project --ui
-```
-
-Choose any project directory. Missing custom directories need your approval.
-**Without a directory, GCoder uses `./work`—not your current folder.**
-To work in the current folder, explicitly use `run . --ui`.
-
-## Build and install
-
-Install [Go 1.25 or newer](https://go.dev/dl/) and Git, then get the source:
-
-```bash
-git clone https://github.com/ShauryaKesarwani/GCoder.git
-cd GCoder
-```
-
-**Linux / macOS**
+Linux/macOS:
 
 ```bash
 go build -o harness ./cmd/harness
 ./harness run ./my-project --ui
 ```
 
-**Windows PowerShell**
+For simple terminal chat without the full-screen UI:
+
+```bash
+./harness run ./my-project
+```
+
+Windows PowerShell:
 
 ```powershell
 go build -o harness.exe ./cmd/harness
 .\harness.exe run .\my-project --ui
 ```
 
-For a `harness` command available from other directories, run this from the
-source repository on any platform:
+Simple terminal chat:
 
-```bash
-go install ./cmd/harness
+```powershell
+.\harness.exe run .\my-project
 ```
 
-Add Go's bin directory to `PATH` (normally `~/go/bin`, or
-`%USERPROFILE%\go\bin` on Windows). Then use:
+Windows Git Bash:
 
 ```bash
-harness run ./my-project --ui
+go build -o harness.exe ./cmd/harness
+./harness.exe run ./my-project --ui
 ```
 
-Linux/macOS use Bash. Windows prefers Git Bash from
-[Git for Windows](https://git-scm.com/download/win), with PowerShell as fallback;
-WSL is not required. Rust projects need Rust/Cargo and a working native linker.
-On Windows that usually means Visual Studio C++ Build Tools and a Windows SDK;
-on macOS, Xcode Command Line Tools.
+Without `--ui`, GCoder uses simple terminal chat. With `--ui`, it uses a
+more interactive full-screen interface built with Bubble Tea, including
+scrolling, a multiline composer and keyboard shortcuts. Both use the same
+agent and tools.
 
-Linux has runtime tests; Windows has user-verified Rust builds. macOS builds
-have been cross-compiled, but native macOS runtime verification is pending.
+With no project argument, the workspace is `./work`,
+not the current directory. Use `run .` to work in the current directory.
+`go install ./cmd/harness` installs the CLI into Go's bin directory.
 
-## Configure once
+## Configuration
 
-Copy `.env.example` to either:
-
-- **`~/.gcoder/.env`** for use from anywhere
-  (`%USERPROFILE%\.gcoder\.env` on Windows).
-- **`.env` in the directory you launch from** for local settings.
-
-Add your key in that private file:
+Copy `.env.example` to the launch directory's `.env` or `~/.gcoder/.env`
+(`%USERPROFILE%\.gcoder\.env` on Windows), and set:
 
 ```dotenv
 RESPAN_API_KEY=your-key-here
@@ -86,89 +63,92 @@ MODEL_BASE_URL=https://gateway.respan.ai/v1
 MODEL_NAME=deepseek/deepseek-flash
 ```
 
-**No environment-variable export or `--env-file` is required.** A launch-directory
-`.env` takes precedence over the home file; files are not merged.
-`~/.gcoder/harness.env` is also recognized as a legacy fallback.
-An explicitly selected different project does not supply configuration automatically.
-Only run from directories whose `.env` you trust.
-
 CLI flags override environment variables, which override the selected file.
-`--env-file FILE` and `GCODER_ENV_FILE` remain optional explicit overrides.
-Never commit real keys. Sending prompts to a live model can incur charges.
+The launch-directory file takes precedence over the home file; they are not
+merged. Use `--env-file FILE` to select one explicitly. Never commit real keys.
+Other compatible providers use `MODEL_API_KEY` and their own URL/model.
 
-For other compatible providers, change the URL/model and use `MODEL_API_KEY`.
-Search defaults in the example to `auto`: Firecrawl with a key, then dedicated
-DeepSeek search credentials, otherwise best-effort keyless Bing RSS/Jina Reader.
-Use `SEARCH_PROVIDER=off` to disable web tools.
+Search is configured separately: `SEARCH_PROVIDER=auto` selects Firecrawl
+with a key, dedicated DeepSeek search with a key, otherwise keyless Bing RSS /
+Jina Reader. Set `off` to disable search.
 
-## What you can do
-
-- Read, search and edit code with native workspace-rooted tools.
-- Run builds/tests and manage background servers with live tool output.
-- Ask follow-up questions, delegate decisions, or review proposed choices.
-- Load project `AGENTS.md` and relevant project/global skills.
-- Track todos, session history, tokens, cache reuse and estimated spending.
-- Compact older context automatically at 85%, or use `/compact`.
-
-Routine project commands are allowed by default. **Use `--strict-shell` for
-unfamiliar projects.** Commands run with your OS permissions: the shell is not
-a sandbox, and builds/tests can execute project code. Custom providers may not
-have known pricing or dollar-budget enforcement.
-
-### Everyday controls
-
-- **Enter:** send. **Shift+Enter / Ctrl+J:** new line.
-- **PgUp/PgDn / mouse wheel:** scroll. **Tab:** cycle thinking mode while idle.
-- **Ctrl+C:** cancel the active UI turn. **Ctrl+D on empty input / `/exit`:** exit.
-- **`/help`:** current command list. **`/todos`, `/skills`, `/session`:** inspect state.
-
-Plain chat: `harness run ./my-project` (omit `--ui`).
 One task and exit:
 
 ```bash
-harness run ./my-project --allow-paid --prompt "Run tests and explain any failures."
+./harness run ./my-project --allow-paid --prompt "Run the tests and fix any failures."
 ```
 
-Defaults: `./work`, 60 model calls per chat prompt or 150 for one-shot tasks,
-10-minute command timeout. `MAX_TURNS` or `--max-turns` overrides both modes.
-Web tools share 10 provider calls per session (`MAX_WEB_REQUESTS` or
-`--max-web-requests`, 1–100). Successful repeat fetches of the exact URL
-reuse the saved page, even after the allowance runs out.
+Use `--prompt-file task.md` for a longer task. Defaults: 60 model calls per chat
+prompt, 150 for one-shot tasks, a 10-minute command timeout and 10 web requests
+per session. `./harness run -h` lists overrides.
 
-Prefix a prompt with `read-only:` to block file edits and shell execution for
-that turn. GCoder also recognizes common standalone explanation requests.
-Native inspection tools and background job `list`/`status` remain available.
-Bash and Git Bash use `pipefail` so a successful `tail` cannot hide a failed test.
-The agent can `wait` for a loopback HTTP status while a managed job is alive
-(30 seconds by default, up to 120 within the command timeout). Strict mode
-uses preapproved verification commands instead.
-Session records live under `~/.gcoder`; `/session` shows the actual location.
-Use `harness run -h` for all options.
+## Commands and shortcuts
 
-## Benchmark
+| Command | Purpose |
+| --- | --- |
+| `/help` | List commands |
+| `/todos` | Show task progress |
+| `/skills` | List discovered skills |
+| `/session` | Show the session log directory |
+| `/compact [focus]` | Compact older context; may use one model call |
+| `/resume` | Import recent saved context for this workspace before the first prompt |
+| `/revert [n]` | UI only: rewind chat and restore a prompt, not files or spending |
+| `/exit` | End the session |
 
-The target is an autonomous Linux Rust/Loco Notes application with a minimal
-browser UI, endpoint tests and real HTTP verification. Cache reuse is measured
-from provider-reported hit/miss tokens, alongside cost, time and correctness.
+In `--ui`:
 
-**The final Linux benchmark has not been completed.** Results, the generated
-application and verification evidence will be added after that run. Mock
-rehearsals and gateway smoke checks are not a successful application benchmark.
+- **Enter:** send; **Shift+Enter / Ctrl+J:** new line.
+- **↑/↓ on empty input:** recall prompts; **Ctrl+V / Ctrl+G:** paste.
+- **PgUp/PgDn, mouse wheel or Ctrl+↑/↓:** scroll chat.
+- **Tab:** change thinking mode while idle.
+- **Ctrl+C:** stop the active turn; **Ctrl+D on empty input:** exit.
+
+## Tools and permissions
+
+| Tools | Purpose |
+| --- | --- |
+| `read`, `write`, `edit` | Workspace-rooted file access; exact-string edits |
+| `grep`, `find`, `ls`, `stat` | Native code navigation |
+| `bash` | Run commands; start, list, inspect, wait for and stop session jobs |
+| `web_search`, `web_fetch` | Public web research with bounded results and fetch caching |
+| `read_output` | Retrieve omitted output from a private session archive |
+| `todo`, `question` | Task tracking and interactive decisions |
+| `load_skill` | Load relevant project/global skill instructions on demand |
+
+Routine builds, tests and loopback HTTP checks run automatically. Installations
+and unknown commands require approval; headless tasks need exact
+`--allow-command` approvals at launch. `--strict-shell` restricts project commands
+to explicit approvals. `--decisions auto` delegates routine choices, not shell
+permissions. A `read-only:` prompt blocks edits and shell execution for that turn.
+
+Shell commands run with the user's OS permissions: **this is not a sandbox**.
+Builds and tests can execute project code. Native file tools stay within their
+authorized roots; subprocess environments exclude provider credentials.
 
 ## Design
 
-`cmd/harness` connects the UI to one shared agent engine in `internal/agent`.
-The engine sends history to the model, executes requested tools sequentially
-and returns all results before the next request. System instructions and tool
-definitions stay fixed; history grows by appending until a logged compaction
-checkpoint. HTTP, tools, permissions, process management and accounting are
-separate packages.
+- **Loop:** raw HTTP, non-streaming model responses, sequential tool calls.
+  Every result in a tool batch is appended before the next request.
+- **Cache:** freeze system instructions and ordered tool schemas per session;
+  append history rather than rewrite it. Bound tool output and load skills only
+  when needed.
+- **Context:** automatic compaction near the context limit, with a checkpoint,
+  retained recent exchanges and searchable output references.
+- **Limits:** command timeouts, output caps, turn limits and persistent spending
+  reservations. Respan Flash uses conservative rates and a maximum $5 budget;
+  arbitrary compatible providers may not have known dollar pricing.
+- **Packages:** `cmd/harness` handles CLI/UI; `internal/agent` owns the loop.
+  Provider, tools, permissions, processes, session logs and metrics are separate.
 
-## Development checks
+## Submission artifacts
+
+- [Generated Rust/Loco Notes app and its build/run/test instructions](rust_notes/notes/README.md)
+- [Usage log, metrics, endpoint and native cache-field explanation](benchmark/results/README.md)
+- The one-page write-up is supplied separately by the author.
+
+## Test the harness
 
 ```bash
 go test ./...
 go vet ./...
 ```
-
-These run harness checks, not the paid application benchmark.

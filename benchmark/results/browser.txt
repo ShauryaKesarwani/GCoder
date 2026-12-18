@@ -1,0 +1,15 @@
+Chromium 147.0.7727.0
+GET /api/notes 200
+POST /api/notes 201
+GET /api/notes 200
+GET /api/notes 200
+PASS: created note 5 and found it again after reload.
+PUT /api/notes/5 200
+GET /api/notes 200
+GET /api/notes 200
+PASS: edited the same record and reloaded with creation time intact.
+DELETE /api/notes/5 204
+GET /api/notes 200
+PASS: deleted note, absent from page and API after reload.
+PASS: no page or console errors.
+Exit: 0
