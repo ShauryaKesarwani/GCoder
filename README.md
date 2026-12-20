@@ -125,6 +125,13 @@ Shell commands run with the user's OS permissions: **this is not a sandbox**.
 Builds and tests can execute project code. Native file tools stay within their
 authorized roots; subprocess environments exclude provider credentials.
 
+## Screenshots
+
+<img width="1241" height="724" alt="Screenshot_20261221_014520" src="https://github.com/user-attachments/assets/d1bac82b-08fa-4b7f-bace-4c0ee4cf8e66" />
+<img width="1918" height="908" alt="Screenshot_20261219_013032" src="https://github.com/user-attachments/assets/d654489a-2c37-4b21-9dde-b106ef9c6eee" />
+<img width="1916" height="987" alt="Screenshot_20261216_191034" src="https://github.com/user-attachments/assets/1e6e0074-98d5-4b37-ba5a-e0881fee2800" />
+
+
 ## Design
 
 - **Loop:** raw HTTP, non-streaming model responses, sequential tool calls.
@@ -142,9 +149,7 @@ authorized roots; subprocess environments exclude provider credentials.
 
 ## Submission artifacts
 
-- [Generated Rust/Loco Notes app and its build/run/test instructions](rust_notes/notes/README.md)
 - [Usage log, metrics, endpoint and native cache-field explanation](benchmark/results/README.md)
-- The one-page write-up is supplied separately by the author.
 
 ## Test the harness
 
