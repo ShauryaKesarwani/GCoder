@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -48,9 +50,22 @@ type Config struct {
 	SearchProvider string
 	SearchKey      string
 
+	MCPServers   []MCPServer
+	MCPTimeout   time.Duration
 	Paid         bool
 	FlashPricing bool
 	Budget       int64 // billionths of a US dollar
+}
+
+// MCPServer describes one stdio MCP server launched for the session. Its
+// tools reach the model as mcp_<server>_<tool>. Servers run on this machine
+// with the parent environment plus Env overrides; only configure servers you
+// trust.
+type MCPServer struct {
+	Name    string // tool prefix; defaults to the sanitized command basename
+	Command string // executable to spawn (no shell)
+	Args    []string
+	Env     []string // extra NAME=VALUE entries for the child process
 }
 
 // Parse resolves the CLI before opening a workspace or making any requests.
@@ -94,6 +109,15 @@ func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (
 		settings.AllowedCommands = append(settings.AllowedCommands, command)
 		return nil
 	})
+	flags.Func("mcp", "launch an MCP stdio server: NAME=COMMAND [ARGS...] (repeatable); MCP_SERVERS env accepts JSON or a single NAME=COMMAND", func(spec string) error {
+		server, err := parseMCPSpec(spec)
+		if err != nil {
+			return err
+		}
+		settings.MCPServers = append(settings.MCPServers, server)
+		return nil
+	})
+	mcpTimeout := flags.String("mcp-timeout", "2m", "per-call timeout for MCP servers")
 	budget := flags.String("budget-usd", "5", "cumulative USD cap (max 5)")
 	if err := flags.Parse(args); err != nil {
 		return settings, err
@@ -199,6 +223,20 @@ func ParseWithSetup(args []string, input io.Reader, confirmCreate func(string) (
 	settings.CommandTimeout, err = time.ParseDuration(value("command-timeout", "COMMAND_TIMEOUT", *timeout))
 	if err != nil || settings.CommandTimeout < time.Second {
 		return settings, errors.New("command-timeout must be a duration of at least 1s")
+	}
+	settings.MCPTimeout, err = time.ParseDuration(value("mcp-timeout", "MCP_TIMEOUT", *mcpTimeout))
+	if err != nil || settings.MCPTimeout < time.Second {
+		return settings, errors.New("mcp-timeout must be a duration of at least 1s")
+	}
+	// Explicit --mcp flags win over the MCP_SERVERS environment value.
+	if !set["mcp"] {
+		if env := strings.TrimSpace(get("MCP_SERVERS", "")); env != "" {
+			servers, envErr := parseMCPServers(env)
+			if envErr != nil {
+				return settings, envErr
+			}
+			settings.MCPServers = servers
+		}
 	}
 	settings.Budget, err = parseBudget(value("budget-usd", "BUDGET_USD", *budget))
 	if err != nil {
@@ -531,4 +569,81 @@ func envFile(path string) (map[string]string, error) {
 		m[strings.TrimSpace(k)] = strings.Trim(strings.TrimSpace(v), `"'`)
 	}
 	return m, s.Err()
+}
+
+// parseMCPSpec parses NAME=COMMAND [ARGS...] with whitespace-split args.
+// For quoted or complex arguments use the JSON form of MCP_SERVERS.
+func parseMCPSpec(spec string) (MCPServer, error) {
+	name, rest, ok := strings.Cut(strings.TrimSpace(spec), "=")
+	if !ok || strings.TrimSpace(name) == "" || strings.TrimSpace(rest) == "" {
+		return MCPServer{}, errors.New("mcp: expected NAME=COMMAND [ARGS...]")
+	}
+	fields := strings.Fields(strings.TrimSpace(rest))
+	return MCPServer{Name: strings.TrimSpace(name), Command: fields[0], Args: fields[1:]}, nil
+}
+
+// parseMCPServers reads the MCP_SERVERS value: a JSON array of server
+// objects, a JSON object mapping name to "command args", or a single
+// plain NAME=COMMAND value.
+func parseMCPServers(raw string) ([]MCPServer, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	if raw[0] != '[' && raw[0] != '{' {
+		server, err := parseMCPSpec(raw)
+		if err != nil {
+			return nil, fmt.Errorf("mcp: MCP_SERVERS: %w", err)
+		}
+		return []MCPServer{server}, nil
+	}
+	var entries []MCPServer
+	if raw[0] == '[' {
+		var list []struct {
+			Name    string   `json:"name"`
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+			Env     []string `json:"env"`
+		}
+		if err := json.Unmarshal([]byte(raw), &list); err != nil {
+			return nil, fmt.Errorf("mcp: MCP_SERVERS: %w", err)
+		}
+		for _, entry := range list {
+			if entry.Name == "" || strings.TrimSpace(entry.Command) == "" {
+				return nil, errors.New("mcp: MCP_SERVERS: every server needs name and command")
+			}
+			entries = append(entries, MCPServer{Name: entry.Name, Command: entry.Command, Args: entry.Args, Env: entry.Env})
+		}
+	} else {
+		var object map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(raw), &object); err != nil {
+			return nil, fmt.Errorf("mcp: MCP_SERVERS: %w", err)
+		}
+		names := make([]string, 0, len(object))
+		for name := range object {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			var text string
+			if err := json.Unmarshal(object[name], &text); err == nil {
+				server, err := parseMCPSpec(name + "=" + text)
+				if err != nil {
+					return nil, fmt.Errorf("mcp: MCP_SERVERS %q: %w", name, err)
+				}
+				entries = append(entries, server)
+				continue
+			}
+			var detailed struct {
+				Command string   `json:"command"`
+				Args    []string `json:"args"`
+				Env     []string `json:"env"`
+			}
+			if err := json.Unmarshal(object[name], &detailed); err != nil || strings.TrimSpace(detailed.Command) == "" {
+				return nil, fmt.Errorf("mcp: MCP_SERVERS: server %q needs a command", name)
+			}
+			entries = append(entries, MCPServer{Name: name, Command: detailed.Command, Args: detailed.Args, Env: detailed.Env})
+		}
+	}
+	return entries, nil
 }

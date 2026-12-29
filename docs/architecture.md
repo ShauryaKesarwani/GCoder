@@ -9,6 +9,10 @@ Use one Go module (`go.mod`), target Go 1.25+ for rooted filesystem APIs; verify
 - `permissions`: allow/deny/ask decisions; shared by execution paths.
 - `metrics`: usage aggregation and persistent budget ledger; keep accounting separate from UI.
 - `session`: append-only JSONL, summary, request/response recording.
+- `mcp`: minimal stdio Model Context Protocol client (JSON-RPC 2.0) that exposes
+  external servers' tools as `mcp_<server>_<tool>`; `mcptest` provides a fake
+  server for tests.
+
 - `events`: typed events (model start/end, tool start/output/end, todo, usage, warning, completion).
 - `config`: CLI/environment validation; `skills` and `ui` added later.
 Use dependency injection for provider, tool registry, event sink and permission prompt where needed; avoid elaborate abstractions and cycles. UI consumes events; it must not own agent state. A plain renderer and interactive renderer share the same engine. A bounded event channel or callbacks are sufficient; do not block engine indefinitely on rendering.
