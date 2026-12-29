@@ -8,10 +8,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"gcoder/internal/agent"
 	"gcoder/internal/config"
+	"gcoder/internal/mcp"
 	"gcoder/internal/metrics"
 	"gcoder/internal/process"
 	"gcoder/internal/provider/deepseek"
@@ -110,6 +112,28 @@ func run(ctx context.Context, args []string, input io.Reader, output, progress i
 		if settings.SearchProvider == "keyless" {
 			fmt.Fprintln(progress, search.KeylessNotice)
 		}
+	}
+	if len(settings.MCPServers) > 0 {
+		servers := make([]*mcp.Server, 0, len(settings.MCPServers))
+		details := make([]string, 0, len(settings.MCPServers))
+		for _, spec := range settings.MCPServers {
+			server := mcp.New(mcp.Config{Name: spec.Name, Command: spec.Command, Args: spec.Args, Env: spec.Env, Timeout: settings.MCPTimeout})
+			if err := server.Start(ctx); err != nil {
+				return err
+			}
+			defer server.Close()
+			servers = append(servers, server)
+			fmt.Fprintln(progress, "mcp:", log.Clean(spec.Command))
+		}
+		set, err := tools.NewMCP(servers)
+		if err != nil {
+			return err
+		}
+		conversation.Tools.MCP = set
+		for _, server := range servers {
+			details = append(details, fmt.Sprintf("%s (%d tools)", server.Name(), len(server.List())))
+		}
+		fmt.Fprintln(progress, "mcp tools:", log.Clean(strings.Join(details, ", ")))
 	}
 	if settings.Interactive {
 		fmt.Fprintln(progress, "workspace:", settings.Workspace)

@@ -111,6 +111,7 @@ In `--ui`:
 | `grep`, `find`, `ls`, `stat` | Native code navigation |
 | `bash` | Run commands; start, list, inspect, wait for and stop session jobs |
 | `web_search`, `web_fetch` | Public web research with bounded results and fetch caching |
+| `mcp_<server>_<tool>` | Tools from configured MCP stdio servers (e.g. Playwright browser automation) |
 | `read_output` | Retrieve omitted output from a private session archive |
 | `todo`, `question` | Task tracking and interactive decisions |
 | `load_skill` | Load relevant project/global skill instructions on demand |
@@ -121,9 +122,33 @@ and unknown commands require approval; headless tasks need exact
 to explicit approvals. `--decisions auto` delegates routine choices, not shell
 permissions. A `read-only:` prompt blocks edits and shell execution for that turn.
 
+## MCP servers
+
+Optional Model Context Protocol servers expose external tools to the agent as
+`mcp_<server>_<tool>`. The server runs on this machine as a child process and
+speaks newline-delimited JSON-RPC over stdio (no API key needed):
+
+```bash
+./harness run ./my-project --mcp "playwright=npx -y @playwright/mcp@latest"
+```
+
+Or configure several servers in the environment (JSON object, JSON array of
+`{name, command, args, env}`, or a single `name=command`):
+
+```dotenv
+MCP_SERVERS={"playwright":"npx -y @playwright/mcp@latest","zen":{"command":"zen-mcp","args":["--headless"]}}
+MCP_TIMEOUT=120s
+```
+
+Tools load once at session start and stay stable, so prompt-cache prefixes are
+unaffected. MCP children inherit an allowlist of runtime and profile variables
+(such as PATH and home) plus explicitly configured server environment variables.
+Only configure servers you trust. Server output is
+bounded and treated as untrusted data by the agent.
+
 Shell commands run with the user's OS permissions: **this is not a sandbox**.
 Builds and tests can execute project code. Native file tools stay within their
-authorized roots; subprocess environments exclude provider credentials.
+authorized roots; provider credentials are excluded from inherited subprocess environments.
 
 ## Screenshots
 

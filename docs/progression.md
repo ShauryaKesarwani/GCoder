@@ -1,5 +1,14 @@
 # GCoder build log
 
+## Highlights: MCP tool support
+
+- New `internal/mcp` package: minimal stdio MCP client (newline-delimited JSON-RPC 2.0) with `initialize`, `notifications/initialized`, `tools/list` (paginated) and `tools/call`.
+- MCP servers are configured per session with `--mcp NAME=COMMAND [ARGS...]` (repeatable) or `MCP_SERVERS` in JSON/plain form; `MCP_TIMEOUT` default 2m.
+- Server tools become stable `mcp_<server>_<tool>` schemas appended after native tools, keeping prompt-cache prefixes intact. Names are sanitized and collisions rejected.
+- Calls are serialized and reads and writes honor the per-call timeout. A timed-out server is terminated, with a process-tree cleanup attempt on Windows. MCP children inherit allowlisted environment variables and explicit overrides. Output is bounded, images collapse to size notes, and errors carry the last 8 KiB of stderr.
+- Verified against the real Playwright MCP server (`npx @playwright/mcp@latest`): 25 tools listed, `browser_navigate` and `browser_tabs` round-trips succeeded; parameter-validation errors propagate correctly.
+- Tests: fake MCP server via test-binary helper process (mcp package), registry dispatch/schema integration (tools package), config parsing (config package), and an end-to-end CLI test through `run()` with a fake model plus MCP server (cmd/harness).
+
 ## 16 December · Lessons from the Windows logs
 
 `cargo test | tail` used to report only the exit status of `tail`. Bash

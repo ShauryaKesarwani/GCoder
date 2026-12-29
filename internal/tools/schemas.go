@@ -88,6 +88,9 @@ Use native tools for files.`, tools.Shell.Name, tools.Timeout/time.Second)
 			"properties":{"prompt":{"type":"string","maxLength":400},"options":{"type":"array","minItems":2,"maxItems":5,"items":{"type":"string","maxLength":180}},"recommended":{"type":"integer","minimum":1,"maximum":5}}
 		}`))
 	}
+	if tools.MCP != nil {
+		schemas = append(schemas, tools.MCP.Tools()...)
+	}
 	return schemas
 }
 

@@ -20,6 +20,7 @@ type Registry struct {
 	Shell           process.Shell
 	Jobs            *process.Jobs
 	Web             *Web
+	MCP             *MCP
 	Guidance        *Guidance
 	Todos           *Todos
 	Outputs         *Outputs
@@ -36,8 +37,8 @@ type Registry struct {
 
 // Run dispatches one model request. Only explicitly listed tools can execute.
 func (tools Registry) Run(ctx context.Context, function deepseek.Function) (string, error) {
-	if tools.InspectOnly && (function.Name == "write" || function.Name == "edit") {
-		return "", errors.New("read-only request: answer from existing evidence; do not modify files")
+	if tools.InspectOnly && (function.Name == "write" || function.Name == "edit" || strings.HasPrefix(function.Name, "mcp_")) {
+		return "", errors.New("read-only request: answer from existing evidence; do not modify files or invoke mcp tools")
 	}
 	switch function.Name {
 	case "read_output":
@@ -73,6 +74,9 @@ func (tools Registry) Run(ctx context.Context, function deepseek.Function) (stri
 		}
 		return tools.Web.run(ctx, function, tools.Clean)
 	default:
+		if tools.MCP != nil {
+			return tools.MCP.Run(ctx, function)
+		}
 		return "", fmt.Errorf("unknown tool %q", function.Name)
 	}
 }
